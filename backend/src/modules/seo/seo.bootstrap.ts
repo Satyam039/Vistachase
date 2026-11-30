@@ -175,8 +175,10 @@ export async function bootstrapSeo(userId?: string) {
       data: {
         id: "site",
         siteName: "Vista Chase",
-        summary: "Vista Chase runs small-group and private tours and shuttles in Banff National Park and the Canadian Rockies, with hotel pickup in Banff, Canmore and Lake Louise.",
-        contactPhone: "+1-825-734-9456",
+        summary:
+          "Vista Chase runs small-group shared tours, private van tours and a Moraine Lake & Lake Louise shuttle in Banff, Yoho and Jasper National Parks and along the Icefields Parkway in the Canadian Rockies, from Canmore, Alberta. Its shared Banff & Yoho Discovery tour received Tripadvisor's Best of the Best award in 2026 and ranked #6 in Canada. All prices are in Canadian dollars (CAD) and include taxes and mandatory fees.",
+        contactEmail: "support@vistachase.com",
+        contactPhone: "+1 (825) 734-9456",
         address: "121 Bow Meadows Crescent #110, Canmore, AB T1W 2W8, Canada",
         serviceArea: ["Banff National Park", "Lake Louise", "Moraine Lake", "Canmore", "Yoho National Park", "Icefields Parkway", "Jasper National Park"],
         llmsEnabled: false,
