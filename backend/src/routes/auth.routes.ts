@@ -56,6 +56,23 @@ async function partnerApprovalProblem(res: Response, userId: string) {
   return true;
 }
 
+// The sign-in code email. Providers report a failed send in their result (they don't throw), so
+// the result is checked: the page used to say "We sent a code" while the email had failed, and the
+// person waited for a code that was never coming.
+const LOGIN_CODE_NOT_SENT =
+  "We couldn't send the verification code email just now. Please try again in a few minutes. If it keeps happening, contact support@vistachase.com.";
+
+async function sendLoginCodeEmail(to: string, email: { subject: string; html: string; text: string }): Promise<boolean> {
+  try {
+    const result = await getEmailProvider().sendEmail({ to, subject: email.subject, html: email.html, text: email.text });
+    if (!result.success) console.error("Login code email NOT sent:", result.error);
+    return result.success;
+  } catch (e) {
+    console.error("Login code email NOT sent:", (e as Error).message);
+    return false;
+  }
+}
+
 router.post("/login", rateLimitMiddleware("login", { maxRequests: 5, windowSeconds: 300 }), async (req, res) => {
   try {
     const { email, password, otp, enforceOtp, expectedPortal } = req.body ?? {};
@@ -148,14 +165,8 @@ router.post("/login", rateLimitMiddleware("login", { maxRequests: 5, windowSecon
       });
 
       const otpEmail = renderLoginOtpEmail({ name: user.name, otp: code, site: siteUrl() });
-      await getEmailProvider()
-        .sendEmail({
-          to: user.email,
-          subject: otpEmail.subject,
-          html: otpEmail.html,
-          text: otpEmail.text,
-        })
-        .catch((e) => console.error("Login OTP email dispatch failed:", (e as Error).message));
+      const sent = await sendLoginCodeEmail(user.email, otpEmail);
+      if (!sent) return res.status(503).json({ success: false, error: LOGIN_CODE_NOT_SENT });
 
       return res.json({
         success: true,
@@ -304,14 +315,8 @@ router.post("/resend-otp", rateLimitMiddleware("resend_otp", { maxRequests: 5, w
     });
 
     const otpEmail = renderLoginOtpEmail({ name: user.name, otp: code, site: siteUrl() });
-    await getEmailProvider()
-      .sendEmail({
-        to: user.email,
-        subject: otpEmail.subject,
-        html: otpEmail.html,
-        text: otpEmail.text,
-      })
-      .catch((e) => console.error("Resend OTP email failed:", (e as Error).message));
+    const sent = await sendLoginCodeEmail(user.email, otpEmail);
+    if (!sent) return res.status(503).json({ success: false, error: LOGIN_CODE_NOT_SENT });
 
     return res.json({ success: true, message: "A new verification code has been sent." });
   } catch (error) {
