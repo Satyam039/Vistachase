@@ -183,7 +183,6 @@ export async function getBooking(args: { bookingReference: string; customerEmail
         status: bokunBooking.status,
         voucherCode: bokunBooking.voucherCode,
         voucherUrl: bokunBooking.voucherUrl,
-        trackingToken: bokunBooking.trackingToken,
         source: bokunBooking.source,
       };
     }

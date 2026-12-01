@@ -1,12 +1,15 @@
 import { Router, type Request, type Response } from "express";
+import crypto from "node:crypto";
 import { getSessionUser, getRequestToken } from "@/lib/auth/admin-guard";
 import { verifyToken } from "@/lib/auth/auth";
+import { secureCookie } from "@/routes/auth.routes";
 import { agentGateway } from "@/lib/ai/agent.gateway";
 import { agentToolExecutor } from "@/lib/ai/agent.tools.registry";
 import { getCacheProvider } from "@/lib/cache/cache.provider";
 import { syncMasterKnowledgeBase, getKnowledgeBaseMetadata, invalidateKnowledgeBase } from "@/lib/ai/knowledge.sync";
 import type { SessionContext, AgentRole, AgentChatMessage } from "@/lib/ai/agent.types";
 import { rateLimitMiddleware } from "@/lib/security/rate-limit-middleware";
+import { signAuthorizedPnr, verifyAuthorizedPnr } from "@/lib/security/signed-links";
 
 const router = Router();
 const cache = getCacheProvider();
@@ -15,25 +18,30 @@ const cache = getCacheProvider();
  * Middleware: Extract Out-of-Band Session Context from JWT
  */
 async function resolveSessionContext(req: Request): Promise<SessionContext> {
+  const verifiedCookiePnr = verifyAuthorizedPnr(req.cookies?.vc_authorized_pnr) ?? undefined;
   const token = getRequestToken(req);
   if (!token) {
-    // Check if guest has an active authorized PNR cookie/header
-    const authorizedPnr = (req.headers["x-authorized-pnr"] as string) || req.cookies?.vc_authorized_pnr;
     return {
       role: "GUEST",
-      authorizedPnr: authorizedPnr ? String(authorizedPnr).trim().toUpperCase() : undefined,
+      authorizedPnr: verifiedCookiePnr,
     };
   }
 
   const payload = verifyToken(token);
   if (!payload) {
-    return { role: "GUEST" };
+    return {
+      role: "GUEST",
+      authorizedPnr: verifiedCookiePnr,
+    };
   }
 
   // Check database for fresh role and status
   const user = await getSessionUser(req);
   if (!user) {
-    return { role: "GUEST" };
+    return {
+      role: "GUEST",
+      authorizedPnr: verifiedCookiePnr,
+    };
   }
 
   const role: AgentRole = user.role === "ADMIN" ? "ADMIN" : "CUSTOMER";
@@ -44,7 +52,7 @@ async function resolveSessionContext(req: Request): Promise<SessionContext> {
     name: user.name,
     role,
     rawStaffRole: user.role,
-    authorizedPnr: req.cookies?.vc_authorized_pnr,
+    authorizedPnr: verifiedCookiePnr,
   };
 }
 
@@ -90,7 +98,16 @@ router.post(
       }
     } else {
       try {
+        const initialAuthorizedPnr = session.authorizedPnr;
         const result = await agentGateway.runAgenticLoop(messages, session);
+        if (session.authorizedPnr && session.authorizedPnr !== initialAuthorizedPnr) {
+          res.cookie("vc_authorized_pnr", signAuthorizedPnr(session.authorizedPnr), {
+            httpOnly: true,
+            secure: secureCookie(req),
+            sameSite: "lax",
+            maxAge: 2 * 60 * 60 * 1000,
+          });
+        }
         return res.json({
           success: true,
           reply: result.reply,
@@ -110,38 +127,56 @@ router.post(
 
 /**
  * POST /api/agent/verify-otp
- * Verifies 6-digit OTP for guest claiming a PNR and issues authorization cookie
+ * Verifies 6-digit OTP for guest claiming a PNR and issues signed authorization cookie
  */
-router.post("/verify-otp", async (req: Request, res: Response) => {
-  const { pnr_code, otp_code } = req.body || {};
-  if (!pnr_code || !otp_code) {
-    return res.status(400).json({ error: "pnr_code and otp_code are required." });
+router.post(
+  "/verify-otp",
+  rateLimitMiddleware("agent_verify_otp", { maxRequests: 10, windowSeconds: 300 }),
+  async (req: Request, res: Response) => {
+    const { pnr_code, otp_code } = req.body || {};
+    if (!pnr_code || !otp_code) {
+      return res.status(400).json({ error: "pnr_code and otp_code are required." });
+    }
+
+    const normalizedPnr = String(pnr_code).trim().toUpperCase();
+    const otpKey = `otp_pnr:${normalizedPnr}`;
+    const stored = await cache.get<{ otp: string; email: string; pnr: string; attempts?: number }>(otpKey);
+    const candidate = String(otp_code).trim();
+
+    const matches =
+      Boolean(stored) &&
+      stored!.otp.length === candidate.length &&
+      crypto.timingSafeEqual(Buffer.from(stored!.otp), Buffer.from(candidate));
+
+    if (!stored || !matches) {
+      if (stored) {
+        const nextAttempts = (stored.attempts ?? 0) + 1;
+        if (nextAttempts >= 5) {
+          await cache.del(otpKey);
+        } else {
+          await cache.set(otpKey, { ...stored, attempts: nextAttempts }, 600);
+        }
+      }
+      return res.status(401).json({ error: "Invalid or expired OTP." });
+    }
+
+    await cache.del(otpKey);
+
+    // Set 2-hour HMAC-signed authorized session cookie for guest
+    res.cookie("vc_authorized_pnr", signAuthorizedPnr(normalizedPnr), {
+      httpOnly: true,
+      secure: secureCookie(req),
+      sameSite: "lax",
+      maxAge: 2 * 60 * 60 * 1000,
+    });
+
+    return res.json({
+      success: true,
+      pnr_code: normalizedPnr,
+      message: `Verification successful. Suite C tools unlocked for booking ${normalizedPnr}.`,
+    });
   }
-
-  const normalizedPnr = String(pnr_code).trim().toUpperCase();
-  const otpKey = `otp_pnr:${normalizedPnr}`;
-  const stored = await cache.get<{ otp: string; email: string; pnr: string }>(otpKey);
-
-  if (!stored || stored.otp !== String(otp_code).trim()) {
-    return res.status(401).json({ error: "Invalid or expired OTP." });
-  }
-
-  await cache.del(otpKey);
-
-  // Set 2-hour authorized session cookie for guest
-  res.cookie("vc_authorized_pnr", normalizedPnr, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 2 * 60 * 60 * 1000,
-  });
-
-  return res.json({
-    success: true,
-    pnr_code: normalizedPnr,
-    message: `Verification successful. Suite C tools unlocked for booking ${normalizedPnr}.`,
-  });
-});
+);
 
 /**
  * GET /api/agent/tools

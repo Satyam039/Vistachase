@@ -566,12 +566,19 @@ export async function runConciergeTool(name: string, input: Record<string, any>,
         return { result: { error: "No booking matches that reference and email." } };
       }
       if (name === "track_vehicle") {
+        if (booking.status !== "CONFIRMED") {
+          return { result: { message: "Live shuttle tracking is only active for confirmed upcoming bookings." } };
+        }
         // The guest's email was verified above, so the internal lookup by reference is allowed here.
         const t = await getLiveTrackingProvider().getTelemetryForVerifiedBooking(booking.bookingReference);
         if (!t) return { result: { message: "Live tracking starts about an hour before pickup on the day of the tour." } };
+        const validBookingToken =
+          booking.trackingToken && booking.trackingTokenExpiresAt && booking.trackingTokenExpiresAt > new Date()
+            ? booking.trackingToken
+            : undefined;
         return {
           result: { status: t.status, statusDescription: t.statusDescription, estimatedArrivalMinutes: t.estimatedArrivalMinutes, pickupStopName: t.pickupStopName, vehicleName: t.vehicleName, licensePlate: t.licensePlate, driverName: t.driverName },
-          card: { data: { type: "tracking", estimatedMinutes: t.estimatedArrivalMinutes, vehicle: t.vehicleName, driver: t.driverName, licensePlate: t.licensePlate, trackingToken: booking.trackingToken ?? undefined } },
+          card: { data: { type: "tracking", estimatedMinutes: t.estimatedArrivalMinutes, vehicle: t.vehicleName, driver: t.driverName, licensePlate: t.licensePlate, trackingToken: validBookingToken } },
         };
       }
       // cancel_booking
