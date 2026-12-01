@@ -3,7 +3,7 @@
 
 ALTER TABLE "VehiclePosition" ADD COLUMN IF NOT EXISTS "runId" TEXT;
 ALTER TABLE "VehiclePosition" ADD COLUMN IF NOT EXISTS "accuracyMeters" DOUBLE PRECISION;
-ALTER TABLE "VehiclePosition" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'DEVICE';
+ALTER TABLE "VehiclePosition" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'DRIVER_WEB';
 CREATE INDEX IF NOT EXISTS "VehiclePosition_runId_timestamp_idx" ON "VehiclePosition"("runId", "timestamp");
 DO $$
 BEGIN
