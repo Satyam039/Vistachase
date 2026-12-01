@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Coupons | Vista Chase Affiliate Portal",
-  description: "Create coupon codes for your guests.",
+  description: "Coupon codes the Vista Chase team created for you, and how to request one.",
   robots: { index: false, follow: false },
 };
 
