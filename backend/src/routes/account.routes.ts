@@ -48,12 +48,22 @@ router.get("/trips", async (req, res) => {
     // trip: the multi-day trip a booking is a day of (title, Day 1 reference, day N of M), so the
     // page can show the days together under one reference. The price snapshot itself stays here.
     const now = new Date();
-    const bookings = rows.map(({ payments, flags, priceSnapshot, trackingToken, trackingTokenExpiresAt, ...b }) => {
+    const tokenRows =
+      rows.length > 0
+        ? await prisma.booking.findMany({
+            where: {
+              id: { in: rows.map((r) => r.id) },
+              status: "CONFIRMED",
+              trackingToken: { not: null },
+              trackingTokenExpiresAt: { gt: now },
+            },
+            select: { id: true, trackingToken: true },
+          })
+        : [];
+    const tokenByBookingId = new Map(tokenRows.map((r) => [r.id, r.trackingToken]));
+    const bookings = rows.map(({ payments, flags, priceSnapshot, ...b }) => {
       // Never expose shared TrackingSession tokens or expired/non-confirmed tokens on customer My Trips
-      const activeTrackingToken =
-        b.status === "CONFIRMED" && trackingToken && trackingTokenExpiresAt && trackingTokenExpiresAt > now
-          ? trackingToken
-          : null;
+      const activeTrackingToken = tokenByBookingId.get(b.id) ?? null;
       return {
         ...b,
         activeTrackingToken,

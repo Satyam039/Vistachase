@@ -968,8 +968,6 @@ export async function getCustomerBookings(account: { userId: string; email: stri
       createdAt: true,
       pickupTime: true,
       pickupCustomText: true,
-      trackingToken: true,
-      trackingTokenExpiresAt: true,
       tourDeparture: {
         select: {
           id: true,

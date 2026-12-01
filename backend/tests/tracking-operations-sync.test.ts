@@ -366,11 +366,11 @@ describe("Mornby Operations sync & persistent booking tracking links", () => {
     expect(withToken.status).toBe(200);
     expect(withToken.body.booking.trackingToken).toBe(tokenHex);
 
-    // Cancelled booking strips trackingToken even with signed link
+    // Cancelled booking omits trackingToken even with signed link
     mockGetBookingByReference.mockResolvedValue({ ...baseBooking, status: "CANCELLED", trackingToken: null });
     const cancelledRes = await request(app).get(`/api/bookings?ref=VC-2026-98412&t=${sig}`);
     expect(cancelledRes.status).toBe(200);
-    expect(cancelledRes.body.booking.trackingToken).toBeNull();
+    expect(cancelledRes.body.booking).not.toHaveProperty("trackingToken");
 
     // Confirmation email embeds /track/<token>
     vi.mocked(tripBookings).mockResolvedValue([baseBooking] as any);
