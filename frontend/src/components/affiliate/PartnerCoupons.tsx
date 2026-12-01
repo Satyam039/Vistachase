@@ -59,7 +59,7 @@ export function PartnerCoupons() {
     <section aria-labelledby="coupons-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 id="coupons-heading" className="text-2xl font-light text-slate-900">Coupons</h1>
+          <h1 id="coupons-heading" className="text-2xl font-light text-slate-900">Coupon Management</h1>
           <p className="max-w-2xl text-xs text-slate-500">
             Coupon codes the Vista Chase team made for your guests. Guests type the code at checkout and get the discount; every booking made with your coupon is credited to you.
           </p>
@@ -69,8 +69,8 @@ export function PartnerCoupons() {
         </Link>
       </div>
 
-      <p className="rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
-        Only the Vista Chase team creates coupon codes. To get a new code or change one, press Ask for a coupon and tell us the discount, dates and where it should apply.
+      <p className="max-w-3xl rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700">
+        Coupon codes are managed by the Vista Chase administration team. Affiliate partners cannot create or manage coupon codes directly. If you would like a promotional coupon for your audience, please send a request to the Vista Chase team. Once approved, the admin team will create and assign the coupon to you. Your commission will be calculated according to the commission rate assigned to that coupon.
       </p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
