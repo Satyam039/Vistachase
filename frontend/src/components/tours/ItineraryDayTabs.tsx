@@ -129,7 +129,8 @@ export function ItineraryDayPanel({ className = "" }: { className?: string }) {
               <MapPin className="mt-1 h-4 w-4 shrink-0 text-ocean-600" aria-hidden="true" />
               <div>
                 <h4 className="text-base font-medium text-obsidian-900">
-                  {stop.name}
+                  {/* The badge already says "Optional Add-On", so drop the same words from the name. */}
+                  {stop.isOptional ? stop.name.replace(/\s+—\s+Optional Add-On$/i, "") : stop.name}
                   {stop.isOptional && <span className="ml-2 inline-block rounded bg-summit-500/15 px-2 py-0.5 text-xs font-normal text-[#78570f]">Optional Add-On</span>}
                 </h4>
                 <p className="mt-1 text-sm font-light leading-relaxed text-slate-600">{stop.desc}</p>
