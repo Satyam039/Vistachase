@@ -55,7 +55,14 @@ export function createApp() {
   // SEO portal imports accept larger files (10 MB), for signed-in SEO managers only (seo-portal.routes.ts).
   app.use(LARGE_BODY_PATHS, ...largeBodyForSeoManagers);
   app.use(IMAGE_UPLOAD_PATH, ...largeBodyForImageUploads);
-  app.use(express.json({ limit: "1mb" }));
+  app.use(
+    express.json({
+      limit: "1mb",
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: string }).rawBody = buf.toString("utf8");
+      },
+    }),
+  );
   app.use(cookieParser());
 
   // F13: Security headers and CSRF

@@ -10,7 +10,7 @@ import path from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { MEDIA_DIR } from "@/modules/media/media.repository";
 import QRCode from "qrcode";
-import { checkinLink } from "@/lib/security/signed-links";
+import { checkinLink, siteUrl } from "@/lib/security/signed-links";
 import { formatDateOnly, formatTimeOfDay, getMountainTimeInstant } from "@/lib/utils/time";
 import { cancellationTerms } from "@/modules/bookings/cancellation-policy";
 import { paidCents, paymentSummary } from "@/modules/bookings/deposit";
@@ -273,6 +273,14 @@ export async function addVoucherPage(pdf: PDFDocument, booking: VoucherBooking, 
       ? `${booking.specialRequests} (requires advance team confirmation)`
       : "None requested (complimentary child seats/boosters require advance confirmation)",
   );
+  if (
+    booking.status === "CONFIRMED" &&
+    booking.trackingToken &&
+    booking.trackingTokenExpiresAt &&
+    booking.trackingTokenExpiresAt > new Date()
+  ) {
+    row("Live tracking", `${siteUrl()}/track/${booking.trackingToken}`);
+  }
 
   rule();
   const summary = paymentSummary(booking, booking.payments);

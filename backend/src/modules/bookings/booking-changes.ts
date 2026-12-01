@@ -570,7 +570,14 @@ export async function applyBookingChange(bookingId: string, input: ChangeInput, 
         },
       });
       if (claimed.count !== 1) throw new Error("changed");
-      if (plan.moving) await releaseBookedSeats(tx, current.id, plan.oldReserved);
+      if (plan.moving) {
+        await releaseBookedSeats(tx, current.id, plan.oldReserved);
+        await tx.runBooking.deleteMany({ where: { bookingId: booking.id } });
+        if (booking.trackingToken) {
+          const movedExpiry = new Date(Math.max(target.date.getTime() + 48 * 3600_000, Date.now() + 24 * 3600_000));
+          await tx.booking.update({ where: { id: booking.id }, data: { trackingTokenExpiresAt: movedExpiry } });
+        }
+      }
       else if (plan.newReserved < plan.oldReserved) await releaseBookedSeats(tx, current.id, plan.oldReserved - plan.newReserved);
 
       // Deposit bookings: the balance falls due a fixed time before the (new) trip.

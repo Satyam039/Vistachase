@@ -25,6 +25,7 @@ import { endBooking, freeExpiredSeats, inventoryError, PENDING_PAYMENT_MINUTES, 
 import { transitionBooking } from "@/modules/bookings/booking-status";
 import { getPaymentProvider } from "@/lib/payment/payment.provider";
 import { sendConfirmationEmail } from "@/modules/bookings/confirmation-email";
+import { ensureBookingTrackingToken } from "@/lib/tracking/operations-sync";
 import { getEmailProvider } from "@/lib/email/email.provider";
 import { renderMasterEmail } from "@/lib/email/email-template";
 import { isVehicleDeparture, partySizeError, seatedGuests, seatsToReserve } from "@/modules/pricing/departure-pricing";
@@ -667,6 +668,13 @@ export async function confirmPaidBooking(reference: string, verified?: VerifiedP
   });
   const updated = await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } });
   if (!confirmedNow) return updated; // a concurrent call confirmed (and emailed) it
+  await ensureBookingTrackingToken({
+    id: updated.id,
+    status: updated.status,
+    trackingToken: updated.trackingToken,
+    trackingTokenExpiresAt: updated.trackingTokenExpiresAt,
+    tourDate: booking.tourDeparture?.date,
+  }).catch((e) => console.error("Tracking token mint failed:", (e as Error).message));
   if (confirmedNow.commission) notifyCommissionEarned(confirmedNow.commission.affiliateId, booking.bookingReference, confirmedNow.commission.amountCents, booking.currency);
 
   // One email with the PDF itinerary; a multi-day trip's goes out when its last day confirms.
@@ -960,6 +968,8 @@ export async function getCustomerBookings(account: { userId: string; email: stri
       createdAt: true,
       pickupTime: true,
       pickupCustomText: true,
+      trackingToken: true,
+      trackingTokenExpiresAt: true,
       tourDeparture: {
         select: {
           id: true,

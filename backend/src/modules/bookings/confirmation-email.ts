@@ -17,7 +17,8 @@ import { cancellationTerms, termsSentence } from "@/modules/bookings/cancellatio
 import prisma from "@/lib/db/prisma";
 import { getEmailProvider } from "@/lib/email/email.provider";
 import { renderMasterEmail } from "@/lib/email/email-template";
-import { voucherLink } from "@/lib/security/signed-links";
+import { siteUrl, voucherLink } from "@/lib/security/signed-links";
+import { ensureBookingTrackingToken } from "@/lib/tracking/operations-sync";
 import { formatDateOnly, formatTimeOfDay, getMountainTimeInstant } from "@/lib/utils/time";
 import { itineraryPdf } from "@/modules/bookings/voucher-pdf";
 import { DEPOSIT_PERCENT, paidCents } from "@/modules/bookings/deposit";
@@ -173,7 +174,25 @@ export async function sendConfirmationEmail(reference: string, options: { force?
     const total = live.reduce((n, b) => n + b.totalAmount, 0);
     const paid = Math.min(total, live.reduce((n, b) => n + paidCents(b.payments), 0));
     const currency = lead.currency;
-    const days = live.map((b, i) => ({ ...dayLines(b), day: i + 1, reference: b.bookingReference, link: voucherLink(b.bookingReference), google: googleCalendarLink(b) }));
+    const days = await Promise.all(
+      live.map(async (b, i) => {
+        const trackingToken = await ensureBookingTrackingToken({
+          id: b.id,
+          status: b.status,
+          trackingToken: b.trackingToken,
+          trackingTokenExpiresAt: b.trackingTokenExpiresAt,
+          tourDate: b.tourDeparture?.date,
+        });
+        return {
+          ...dayLines(b),
+          day: i + 1,
+          reference: b.bookingReference,
+          link: voucherLink(b.bookingReference),
+          trackingUrl: trackingToken ? `${siteUrl()}/track/${trackingToken}` : null,
+          google: googleCalendarLink(b),
+        };
+      }),
+    );
     const multi = live.length > 1;
     // Days with no current website itinerary: the guest is told the team confirms it, staff are flagged.
     const missingItinerary = days.flatMap((d, i) => (d.itinerary.ok ? [] : [{ booking: live[i], day: d.day, reason: d.itinerary.reason }]));
@@ -195,7 +214,7 @@ export async function sendConfirmationEmail(reference: string, options: { force?
             ${d.shuttleSummary ? `<p style="margin: 4px 0 0; color: #3f4650; font-size: 13px;">${escapeHtml(d.shuttleSummary)}</p>` : ""}
             ${d.seasonal ? `<p style="margin: 4px 0 0; color: #b45309; font-size: 13px; font-weight: 500;">${escapeHtml(d.seasonal)}</p>` : ""}
             ${itineraryHtml(d.itinerary)}
-            <p style="margin: 8px 0 0; font-size: 14px;"><a href="${d.link}" style="color: #257780;">${multi ? `Day ${d.day} voucher (${d.reference})` : "Open your voucher"}</a>${multi ? ` · <a href="${escapeHtml(d.google)}" style="color: #257780;">Add day ${d.day} to Google Calendar</a>` : ""}</p>
+            <p style="margin: 8px 0 0; font-size: 14px;"><a href="${d.link}" style="color: #257780;">${multi ? `Day ${d.day} voucher (${d.reference})` : "Open your voucher"}</a>${d.trackingUrl ? ` · <a href="${escapeHtml(d.trackingUrl)}" style="color: #257780;">Track live shuttle</a>` : ""}${multi ? ` · <a href="${escapeHtml(d.google)}" style="color: #257780;">Add day ${d.day} to Google Calendar</a>` : ""}</p>
           </td></tr>`,
       )
       .join("");
@@ -241,7 +260,7 @@ export async function sendConfirmationEmail(reference: string, options: { force?
       `Total ${money(total, currency)}, paid ${money(paid, currency)}${balance > 0 ? `, balance due ${money(balance, currency)}${dueBy}` : ""}.`,
       "",
       ...days.flatMap((d) => [
-        `${multi ? `Day ${d.day}: ` : ""}${d.date}, ${d.title}${d.departureLabel ? `, ${d.departureLabel}` : ""}. Pickup: ${d.pickup}.${d.shuttleSummary ? ` Schedule: ${d.shuttleSummary}.` : ""}${d.seasonal ? ` (${d.seasonal})` : ""} Voucher: ${d.link}`,
+        `${multi ? `Day ${d.day}: ` : ""}${d.date}, ${d.title}${d.departureLabel ? `, ${d.departureLabel}` : ""}. Pickup: ${d.pickup}.${d.shuttleSummary ? ` Schedule: ${d.shuttleSummary}.` : ""}${d.seasonal ? ` (${d.seasonal})` : ""} Voucher: ${d.link}${d.trackingUrl ? ` · Live tracking: ${d.trackingUrl}` : ""}`,
         ...itineraryText(d.itinerary),
       ]),
       "",

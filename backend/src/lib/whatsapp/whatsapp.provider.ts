@@ -1,5 +1,7 @@
 import crypto from "crypto";
 import prisma from "@/lib/db/prisma";
+import { ensureBookingTrackingToken } from "@/lib/tracking/operations-sync";
+import { siteUrl } from "@/lib/security/signed-links";
 import { dateOnly, formatTimeOfDay, getMountainTimeInstant, timeOfDay, todayInMountainTime } from "@/lib/utils/time";
 
 export interface WhatsAppMessagePayload {
@@ -256,42 +258,47 @@ export async function dispatchShuttleTrackingAlert(
     if (!booking) {
       return { success: false, error: "Booking not found" };
     }
-
-    // Idempotency Check: verify if T-60 notification was already sent
-    const existingNotification = await prisma.whatsAppNotification.findUnique({
-      where: {
-        bookingId_type: {
-          bookingId: booking.id,
-          type: "T_60_TRACKING",
-        },
-      },
-    });
-
-    // Generate or re-use secure 64-char crypto token
-    let trackingToken = booking.trackingToken;
-    if (!trackingToken) {
-      trackingToken = crypto.randomBytes(32).toString("hex");
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-      await prisma.booking.update({
-        where: { id: booking.id },
-        data: {
-          trackingToken,
-          trackingTokenExpiresAt: expiresAt,
-        },
-      });
+    if (booking.status !== "CONFIRMED") {
+      return { success: false, error: "Only confirmed bookings can receive live tracking alerts." };
     }
 
-    const baseUrl = originUrl || process.env.FRONTEND_URL || "http://localhost:3000";
+    const trackingToken = await ensureBookingTrackingToken({
+      id: booking.id,
+      status: booking.status,
+      trackingToken: booking.trackingToken,
+      trackingTokenExpiresAt: booking.trackingTokenExpiresAt,
+      tourDate: booking.tourDeparture?.date,
+    });
+    if (!trackingToken) {
+      return { success: false, error: "Could not issue tracking token." };
+    }
+
+    const baseUrl = originUrl || siteUrl();
     const trackingUrl = `${baseUrl.replace(/\/$/, "")}/track/${trackingToken}`;
 
-    if (existingNotification) {
-      return {
-        success: true,
-        alreadySent: true,
-        trackingToken,
-        trackingUrl,
-      };
+    // Atomic idempotency claim before sending external WhatsApp message
+    let claimedId: string | null = null;
+    try {
+      const claim = await prisma.whatsAppNotification.create({
+        data: {
+          bookingId: booking.id,
+          type: "T_60_TRACKING",
+          phone: booking.customerPhone,
+          status: "SENDING",
+        },
+        select: { id: true },
+      });
+      claimedId = claim.id;
+    } catch (claimErr: any) {
+      if (claimErr?.code === "P2002") {
+        return {
+          success: true,
+          alreadySent: true,
+          trackingToken,
+          trackingUrl,
+        };
+      }
+      throw claimErr;
     }
 
     const departure = booking.tourDeparture;
@@ -309,22 +316,21 @@ export async function dispatchShuttleTrackingAlert(
       // Before dispatch assigns a vehicle and driver, say so plainly instead of naming made-up ones.
       vehicleName: activeRun?.vehicle?.name || "your Vista Chase vehicle",
       licensePlate: activeRun?.vehicle?.licensePlate || "shown on the tracking page",
-      driverName: activeRun?.driver?.publicName || activeRun?.driver?.name || "your Vista Chase guide",
+      driverName:
+        activeRun?.driver?.publicName ||
+        (typeof activeRun?.driver?.name === "string" ? activeRun.driver.name.trim().split(/\s+/)[0] : "") ||
+        "your Vista Chase guide",
       trackingUrl,
       bookingReference: booking.bookingReference,
     });
 
     if (result.success) {
-      // Record notification for strict idempotency
-      await prisma.whatsAppNotification.create({
-        data: {
-          bookingId: booking.id,
-          type: "T_60_TRACKING",
-          phone: booking.customerPhone,
-          messageId: result.messageId,
-          status: "SENT",
-        },
+      await prisma.whatsAppNotification.update({
+        where: { id: claimedId },
+        data: { messageId: result.messageId, status: "SENT" },
       });
+    } else {
+      await prisma.whatsAppNotification.delete({ where: { id: claimedId } }).catch(() => {});
     }
 
     return {
