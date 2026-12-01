@@ -52,6 +52,9 @@ export interface TrackingTelemetry {
   destinationCoordinates: { latitude: number; longitude: number };
   routeWaypoints: RouteWaypoint[];
   isTrackingActive: boolean;
+  isStale?: boolean;
+  isSimulated?: boolean;
+  lastPingAgeSeconds?: number | null;
 }
 
 const OFFICE_PHONE = "+18257349456";
@@ -115,17 +118,40 @@ export default function LiveShuttleTrackingClient({ initialTelemetry, token }: {
   );
 
   useEffect(() => {
-    setUpdatedAt(new Date());
+    setUpdatedAt(new Date(t.vehicleCoordinates.updatedAt || Date.now()));
+    let es: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      es = new EventSource(`/api/track/${encodeURIComponent(token)}/stream`);
+      es.addEventListener("telemetry", (ev) => {
+        try {
+          const parsed = JSON.parse((ev as MessageEvent).data) as { telemetry?: TrackingTelemetry };
+          if (parsed.telemetry) {
+            setT(parsed.telemetry);
+            setUpdatedAt(new Date(parsed.telemetry.vehicleCoordinates.updatedAt || Date.now()));
+            setStale(Boolean(parsed.telemetry.isStale));
+          }
+        } catch {
+          // Ignore malformed SSE frame
+        }
+      });
+      es.addEventListener("expired", () => {
+        setStale(true);
+        es?.close();
+      });
+    }
+
     const id = setInterval(() => {
       if (document.visibilityState === "visible") refresh();
     }, 8000);
     const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      es?.close();
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refresh, token]);
 
   const [mapFailed, setMapFailed] = useState(false);
   const { latitude: vLat, longitude: vLng } = t.vehicleCoordinates;
@@ -150,7 +176,14 @@ export default function LiveShuttleTrackingClient({ initialTelemetry, token }: {
                 <span className={`absolute inset-0 rounded-full ${stale ? "bg-slate-400" : "bg-ocean-500 motion-safe:animate-ping"} opacity-60`} />
                 <span className={`relative h-2.5 w-2.5 rounded-full ${stale ? "bg-slate-400" : "bg-ocean-600"}`} />
               </span>
-              {stale ? "Reconnecting…" : "Live pickup tracking"} · Booking {t.bookingReference}
+              {stale || t.isStale
+                ? "Signal delayed · Reconnecting…"
+                : t.isSimulated
+                ? "Simulated preview route"
+                : t.lastPingAgeSeconds == null
+                ? "Awaiting GPS departure"
+                : "Live GPS tracking"}{" "}
+              · Booking {t.bookingReference}
             </p>
             <h1 className="mt-2 text-3xl font-light tracking-tight text-obsidian-900 sm:text-4xl">{t.tourName}</h1>
             <p className="mt-1.5 text-base text-slate-600">

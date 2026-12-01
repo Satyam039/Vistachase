@@ -17,7 +17,7 @@ export default function AdminLoginPage() {
           ? { go: safeNextFor(role, new URLSearchParams(window.location.search).get("next")) ?? "/admin" }
           : { error: "This isn't a staff account. Use your admin, operator or dispatcher sign-in." }
       }
-      demo={{ label: "fill the demo admin", email: "admin@vistachase.com", password: "VistaChaseAdmin2026!" }}
+      demo={process.env.NODE_ENV !== "production" ? { label: "fill the demo admin", email: "admin@vistachase.com", password: "VistaChaseAdmin2026!" } : undefined}
     />
   );
 }

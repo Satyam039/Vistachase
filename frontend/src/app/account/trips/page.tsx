@@ -46,6 +46,7 @@ interface TripBooking {
   balanceDueAt?: string | null;
   pickupTime?: string;
   pickupCustomText?: string;
+  activeTrackingToken?: string | null;
   tourDeparture: {
     id: string;
     date: string;
@@ -504,6 +505,15 @@ export default function MyTripsPage() {
                           )}
                         </div>
                         <div className="mt-auto grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
+                          {b.activeTrackingToken && b.status === "CONFIRMED" && activeTab === "upcoming" && (
+                            <Link
+                              href={`/track/${encodeURIComponent(b.activeTrackingToken)}`}
+                              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ocean-600 px-5 text-sm text-white hover:bg-ocean-700"
+                            >
+                              <MapPin className="h-4 w-4" aria-hidden="true" />
+                              Track live shuttle
+                            </Link>
+                          )}
                           <Link
                             href={`/booking/${b.bookingReference}/voucher`}
                             className="golden-summit-btn inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm"

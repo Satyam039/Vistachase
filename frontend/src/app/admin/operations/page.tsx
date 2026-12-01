@@ -181,6 +181,13 @@ export default function OperationsPage() {
         subtitle="Vehicle runs, drivers and pickup order."
         actions={
           <>
+            <Link
+              href="/admin/live-fleet"
+              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-ocean-600 px-4 text-sm text-white hover:bg-ocean-700"
+            >
+              <Compass className="h-4 w-4" aria-hidden="true" />
+              Live fleet map
+            </Link>
             <label htmlFor="ops-date" className="sr-only">
               Operations date
             </label>
