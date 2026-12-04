@@ -14,8 +14,9 @@
 //   Shared tours and shuttles: total = Bókun's seats left + Bókun's booked; booked = Bókun's booked
 //     + our bookings Bókun doesn't have yet. Holds stay on top, so seats left here never exceed
 //     Bókun's seats left.
-//   Private tours (one vehicle per departure): left alone while we have a booking on it; otherwise
-//     sold out here when Bókun has nothing left, open again when Bókun has.
+//   Private tours (one vehicle per booking): sold out here when Bókun has nothing left, open again
+//     for the next group while Bókun has seats, even after we sold a vehicle on it (owner,
+//     2026-12-04). Left alone while one of our bookings on it isn't in Bókun yet.
 
 import prisma from "@/lib/db/prisma";
 import { BOKUN_PRODUCTS } from "@/modules/tours/product-map";
@@ -125,8 +126,17 @@ async function applySlot(departureId: string, category: string, slot: BokunAvail
     let capacityTotal = dep.capacityTotal;
     let capacityBooked = dep.capacityBooked;
     if (category === "PRIVATE") {
-      const ours = await tx.booking.count({ where: { tourDepartureId: departureId, status: { in: [...SEAT_STATUSES] } } });
-      if (ours > 0) return false;
+      // Bókun decides (owner, 2026-12-04): the departure stays on sale for another group until Bókun
+      // has no seats left, even when we already sold it a vehicle. Only once every one of our
+      // bookings on it is in Bókun's count, so a booking Bókun doesn't know about yet still blocks it.
+      const unsent = await tx.booking.count({
+        where: {
+          tourDepartureId: departureId,
+          status: { in: [...SEAT_STATUSES] },
+          OR: [{ bokunBookingId: null }, { lastSyncAttemptAt: { gte: fetchedAt } }],
+        },
+      });
+      if (unsent > 0) return false;
       capacityBooked = bokunLeft < 1 ? Math.max(0, dep.capacityTotal - dep.capacityHeld) : 0;
     } else {
       // Ours that Bókun doesn't count yet: not sent, or sent after Bókun answered.
