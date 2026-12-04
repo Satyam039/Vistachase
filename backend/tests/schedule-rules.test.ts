@@ -101,21 +101,22 @@ describe("shuttles take 14 guests a departure", () => {
     for (const s of DEFAULT_SCHEDULES.filter((x) => x.seasonEndsMonth)) expect(s.capacity).toBe(14);
   });
 
-  it("the Bókun sync never lists more than 14 seats, whatever Bókun's capacity", async () => {
+  it("the Bókun sync never lists more than 14 free seats at a time, whatever Bókun's capacity", async () => {
+    // Owner, 2026-12-04: on sale while Bókun has seats (was: 14 seats in all).
     const d = await dep(SHUTTLE, "10:15", 14);
     slot("1344805", "10:15", 20, 4); // Bókun: 24 seats, 4 sold
     await syncBokunSeats({ from: DAY, days: 1 });
     const after = await prisma.tourDeparture.findUniqueOrThrow({ where: { id: d.id } });
-    expect(after.capacityTotal).toBe(14);
+    expect(after.capacityTotal - after.capacityBooked).toBe(14);
     expect(after.capacityBooked).toBe(4);
   });
 
-  it("the Bókun sync never lists more than 15 seats on a shared tour (one 15-passenger van)", async () => {
+  it("the Bókun sync never lists more than 15 free seats at a time on a shared tour (one 15-passenger van)", async () => {
     const d = await dep(SLUG, "08:00", 12);
     slot("796650", "08:00", 236, 4); // Bókun: 240 seats, 4 sold
     await syncBokunSeats({ from: DAY, days: 1 });
     const after = await prisma.tourDeparture.findUniqueOrThrow({ where: { id: d.id } });
-    expect(after.capacityTotal).toBe(15);
+    expect(after.capacityTotal - after.capacityBooked).toBe(15);
     expect(after.capacityBooked).toBe(4);
   });
 });

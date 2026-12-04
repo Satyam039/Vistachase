@@ -11,11 +11,12 @@
 // sync never creates, cancels or reprices a departure. With a test account nothing goes off sale.
 // Departures Bókun doesn't offer are also listed in the sync log.
 //
-//   Shared tours and shuttles: total = Bókun's seats left + Bókun's booked; booked = Bókun's booked
-//     + our bookings Bókun doesn't have yet. Holds stay on top, so seats left here never exceed
-//     Bókun's seats left.
-//   Private tours (one vehicle per departure): left alone while we have a booking on it; otherwise
-//     sold out here when Bókun has nothing left, open again when Bókun has.
+//   Shared tours and shuttles: booked = Bókun's booked + our bookings Bókun doesn't have yet; seats
+//     left = Bókun's seats left, less those bookings and holds, at most one van's seats (15 / 14).
+//     Sold out here only when Bókun is (owner, 2026-12-04).
+//   Private tours (one vehicle per booking): sold out here when Bókun has nothing left, open again
+//     for the next group while Bókun has seats, even after we sold a vehicle on it (owner,
+//     2026-12-04). Left alone while one of our bookings on it isn't in Bókun yet.
 
 import prisma from "@/lib/db/prisma";
 import { BOKUN_PRODUCTS } from "@/modules/tours/product-map";
@@ -125,8 +126,17 @@ async function applySlot(departureId: string, category: string, slot: BokunAvail
     let capacityTotal = dep.capacityTotal;
     let capacityBooked = dep.capacityBooked;
     if (category === "PRIVATE") {
-      const ours = await tx.booking.count({ where: { tourDepartureId: departureId, status: { in: [...SEAT_STATUSES] } } });
-      if (ours > 0) return false;
+      // Bókun decides (owner, 2026-12-04): the departure stays on sale for another group until Bókun
+      // has no seats left, even when we already sold it a vehicle. Only once every one of our
+      // bookings on it is in Bókun's count, so a booking Bókun doesn't know about yet still blocks it.
+      const unsent = await tx.booking.count({
+        where: {
+          tourDepartureId: departureId,
+          status: { in: [...SEAT_STATUSES] },
+          OR: [{ bokunBookingId: null }, { lastSyncAttemptAt: { gte: fetchedAt } }],
+        },
+      });
+      if (unsent > 0) return false;
       capacityBooked = bokunLeft < 1 ? Math.max(0, dep.capacityTotal - dep.capacityHeld) : 0;
     } else {
       // Ours that Bókun doesn't count yet: not sent, or sent after Bókun answered.
@@ -139,11 +149,13 @@ async function applySlot(departureId: string, category: string, slot: BokunAvail
         _sum: { totalSeats: true },
       });
       capacityBooked = bokunBooked + (local._sum.totalSeats ?? 0);
-      capacityTotal = Math.max(bokunLeft + bokunBooked, capacityBooked + dep.capacityHeld);
-      // Shuttles never offer more than 14 seats a departure, even if Bókun's product allows more.
-      // Shared tours never offer more than one 15-passenger van, whatever Bókun's product allows.
+      // Seats left here: Bókun's, less ours Bókun doesn't count yet and guests mid-checkout.
+      let left = Math.max(0, bokunLeft - (local._sum.totalSeats ?? 0) - dep.capacityHeld);
+      // Never more than one van's seats free at a time (shuttles 14, shared tours 15), but on sale
+      // as long as Bókun has seats, even past one van (owner, 2026-12-04: Bókun decides sold out).
       const cap = category === "SHUTTLE" ? SHUTTLE_CAPACITY : category === "SHARED" ? SHARED_CAPACITY : undefined;
-      if (cap !== undefined) capacityTotal = Math.max(Math.min(capacityTotal, cap), capacityBooked + dep.capacityHeld);
+      if (cap !== undefined) left = Math.min(left, cap);
+      capacityTotal = capacityBooked + dep.capacityHeld + left;
     }
     if (capacityTotal === dep.capacityTotal && capacityBooked === dep.capacityBooked) return false;
     await tx.tourDeparture.update({ where: { id: departureId }, data: { capacityTotal, capacityBooked } });

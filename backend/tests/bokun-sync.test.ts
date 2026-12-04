@@ -645,7 +645,22 @@ describe("Bókun seats in our calendar", () => {
     expect(after.status).toBe("ACTIVE");
   });
 
-  it("private tours: sold out here when Bókun has no vehicle left, unless we already booked it", async () => {
+  it("shared tours stay on sale past one van while Bókun has seats, at most 15 free at a time (owner, 2026-12-04)", async () => {
+    const dep = await departure(sharedTourId, { time: "13:20", capacity: 15 });
+    bokun.slot("796650", DAY, "13:20", 21, 15); // Bókun: 36 seats, 15 sold elsewhere
+    await syncBokunSeats({ from: DAY, days: 1 });
+    let after = await prisma.tourDeparture.findUniqueOrThrow({ where: { id: dep.id } });
+    expect(after.capacityBooked).toBe(15);
+    expect(after.capacityTotal - after.capacityBooked).toBe(15);
+
+    bokun.slots["796650"] = [];
+    bokun.slot("796650", DAY, "13:20", 0, 36); // Bókun full
+    await syncBokunSeats({ from: DAY, days: 1 });
+    after = await prisma.tourDeparture.findUniqueOrThrow({ where: { id: dep.id } });
+    expect(after.capacityTotal - after.capacityBooked).toBe(0);
+  });
+
+  it("private tours: sold out here when Bókun has no vehicle left, open again when it has", async () => {
     const free = await departure(privateTourId, { time: "07:00", capacity: 6 });
     bokun.slot("1167962", DAY, "07:00", 0, 1);
     await syncBokunSeats({ from: DAY, days: 1 });
@@ -655,6 +670,30 @@ describe("Bókun seats in our calendar", () => {
     bokun.slot("1167962", DAY, "07:00", 1, 0);
     await syncBokunSeats({ from: DAY, days: 1 });
     expect((await prisma.tourDeparture.findUniqueOrThrow({ where: { id: free.id } })).capacityBooked).toBe(0);
+  });
+
+  it("private tours: open for the next group while Bókun has seats, after our booking is in Bókun (owner, 2026-12-04)", async () => {
+    const dep = await departure(privateTourId, { time: "07:10", capacity: 13 });
+    setBokunClientForTests(null);
+    const booking = await book(dep); // the whole vehicle on our side
+    setBokunClientForTests(bokun.api());
+    expect((await prisma.tourDeparture.findUniqueOrThrow({ where: { id: dep.id } })).capacityBooked).toBe(13);
+    bokun.slot("1167962", DAY, "07:10", 15, 9); // Bókun: 24 seats, our 9 guests in, 15 left
+
+    // Not in Bókun yet: it still blocks the date.
+    await syncBokunSeats({ from: DAY, days: 1 });
+    expect((await prisma.tourDeparture.findUniqueOrThrow({ where: { id: dep.id } })).capacityBooked).toBe(13);
+
+    // In Bókun: the next group can book.
+    await prisma.booking.update({ where: { id: booking.id }, data: { bokunBookingId: "VIS-PRIV-1", lastSyncAttemptAt: new Date(Date.now() - 60_000) } });
+    await syncBokunSeats({ from: DAY, days: 1 });
+    expect((await prisma.tourDeparture.findUniqueOrThrow({ where: { id: dep.id } })).capacityBooked).toBe(0);
+
+    // Bókun full: sold out.
+    bokun.slots["1167962"] = [];
+    bokun.slot("1167962", DAY, "07:10", 0, 24);
+    await syncBokunSeats({ from: DAY, days: 1 });
+    expect((await prisma.tourDeparture.findUniqueOrThrow({ where: { id: dep.id } })).capacityBooked).toBe(13);
   });
 
   it("takes our departures Bókun doesn't offer off sale, lists them and logs the run", async () => {
