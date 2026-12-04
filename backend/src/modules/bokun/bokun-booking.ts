@@ -161,6 +161,9 @@ export function seasonRateId(rateIds: { summer?: number; winter?: number } | und
   return !offered || offered.length === 0 || offered.includes(Number(id)) ? id : undefined;
 }
 
+/** Start IDs a one-start-a-day product can have: one per season (summer, winter). */
+const MAX_SEASONAL_START_IDS = 2;
+
 /**
  * Bókun's start for our departure: same day and start time. A product Bókun runs without a clock
  * time (one start a day, read as 00:00, e.g. a private tour whose pickup time is agreed later)
@@ -170,11 +173,16 @@ export function seasonRateId(rateIds: { summer?: number; winter?: number } | und
  * with one of those IDs is used: the one at the same clock time, or the only one that day (so the
  * Columbia Icefield's summer and winter starts, or a private tour's 8am start, match whatever clock
  * time the website shows). IDs Bókun doesn't return (a test account) fall back to the clock time.
+ *
+ * A product that runs several starts a day (more start IDs than a summer and a winter one, e.g. the
+ * Moraine Lake shuttles' seven) only ever matches by clock time: when Bókun returns just one of its
+ * starts that day (the others closed or sold out), that start is not the 10:15's or the 16:45's.
  */
 export function findSlot(list: Availability[], date: string, time: string, startTimeIds: number[] = []) {
   const day = list.filter((a) => slotDate(a) === date);
   const known = day.filter((a) => a.startTimeId != null && startTimeIds.includes(Number(a.startTimeId)));
-  if (known.length > 0) return known.find((a) => slotTime(a) === time) ?? (known.length === 1 ? known[0] : undefined);
+  const oneStartADay = startTimeIds.length <= MAX_SEASONAL_START_IDS;
+  if (known.length > 0) return known.find((a) => slotTime(a) === time) ?? (known.length === 1 && oneStartADay ? known[0] : undefined);
   return day.find((a) => slotTime(a) === time) ?? (day.length === 1 && slotTime(day[0]) === "00:00" ? day[0] : undefined);
 }
 
