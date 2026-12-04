@@ -23,6 +23,33 @@ export function verifyBookingLink(reference: string, purpose: BookingLinkPurpose
   return expected.length === given.length && crypto.timingSafeEqual(expected, given);
 }
 
+/** Sign an OTP-verified booking reference for the `vc_authorized_pnr` agent session cookie. */
+export function signAuthorizedPnr(pnr: string, expiresAtSec = Math.floor(Date.now() / 1000) + 2 * 60 * 60): string {
+  const normalized = pnr.trim().toUpperCase();
+  const payload = `${normalized}:${expiresAtSec}`;
+  const sig = crypto.createHmac("sha256", secret()).update(`agent-pnr:${payload}`).digest("hex").slice(0, 32);
+  return `${payload}.${sig}`;
+}
+
+export function verifyAuthorizedPnr(token: unknown, nowSec = Math.floor(Date.now() / 1000)): string | null {
+  if (typeof token !== "string") return null;
+  const dot = token.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (sig.length !== 32) return null;
+  const colon = payload.lastIndexOf(":");
+  if (colon <= 0) return null;
+  const pnr = payload.slice(0, colon);
+  const exp = Number(payload.slice(colon + 1));
+  if (!pnr || !Number.isFinite(exp) || exp < nowSec) return null;
+  const expected = Buffer.from(
+    crypto.createHmac("sha256", secret()).update(`agent-pnr:${payload}`).digest("hex").slice(0, 32)
+  );
+  const given = Buffer.from(sig);
+  return expected.length === given.length && crypto.timingSafeEqual(expected, given) ? pnr : null;
+}
+
 export function siteUrl(): string {
   return (process.env.FRONTEND_URL || "https://www.vistachase.com").replace(/\/$/, "");
 }

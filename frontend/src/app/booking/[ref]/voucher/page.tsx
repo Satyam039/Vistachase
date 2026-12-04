@@ -103,7 +103,7 @@ export default async function VoucherPage({
   const dateLabel = Number.isNaN(date.getTime())
     ? departure.date
     : date.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-  const cancelled = booking.status === "CANCELLED" || booking.status === "EXPIRED";
+  const cancelled = booking.status === "CANCELLED" || booking.status === "EXPIRED" || booking.status === "REFUNDED";
   const pickupName = booking.pickupStop?.name || booking.pickupCustomText || "Pickup to be confirmed by email";
   const pickupAddress = booking.pickupStop?.address || (booking.pickupStop ? booking.pickupStop.town : null);
   const resolvedPickup24 = isShuttle
@@ -398,11 +398,20 @@ export default async function VoucherPage({
                 <Navigation className="h-5 w-5 text-summit-400" aria-hidden="true" />
                 Track your vehicle on the day
               </h2>
-              {/* No link here: the voucher opens with just the reference, and a reference must not
-                  reveal the vehicle's live location. The private link goes to the guest's phone. */}
               <p className="mt-2 text-sm leading-relaxed text-white/80">
-                About an hour before pickup we send a private live tracking link by WhatsApp to the phone number on this booking. Open it to see your shuttle on the map.
+                {booking.trackingToken
+                  ? "Use your private live tracking page on travel day to follow your shuttle's real-time location and ETA (~60 minutes before pickup). We also send this link to your WhatsApp before departure."
+                  : "About an hour before pickup we send a private live tracking link by WhatsApp to the phone number on this booking. Open it to see your shuttle on the map."}
               </p>
+              {booking.trackingToken && (
+                <Link
+                  href={`/track/${booking.trackingToken}`}
+                  className="mt-4 inline-flex items-center gap-2 rounded-full bg-ocean-500 px-5 py-2.5 text-sm text-white transition-colors hover:bg-ocean-400"
+                >
+                  <Navigation className="h-4 w-4" aria-hidden="true" />
+                  Track live vehicle
+                </Link>
+              )}
             </section>
           )}
 

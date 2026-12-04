@@ -244,6 +244,12 @@ router.get("/", rateLimitMiddleware("booking_read", { maxRequests: 30, windowSec
         voucherCode: booking.voucherCode,
         voucherUrl: voucherLink(booking.bookingReference),
         voucherToken: signBookingLink(booking.bookingReference, "voucher"),
+        ...(booking.status === "CONFIRMED" &&
+        booking.trackingToken &&
+        booking.trackingTokenExpiresAt &&
+        booking.trackingTokenExpiresAt > new Date()
+          ? { trackingToken: booking.trackingToken }
+          : {}),
         qrCodeUrl: booking.qrCodeUrl,
         subtotal: booking.subtotal / 100,
         addOnsTotal: booking.addOnsTotal / 100,

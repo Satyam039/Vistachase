@@ -476,6 +476,7 @@ model OperationRun {
   updatedAt       DateTime         @updatedAt
   bookings        RunBooking[]
   trackingSession TrackingSession?
+  positions       VehiclePosition[]
 
   @@index([date])
   @@index([status])
@@ -512,16 +513,21 @@ model TrackingSession {
 }
 
 model VehiclePosition {
-  id        String   @id @default(cuid())
-  vehicleId String
-  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  latitude  Float
-  longitude Float
-  heading   Float    @default(0)
-  speedKmh  Float    @default(0)
-  timestamp DateTime @default(now())
+  id             String        @id @default(cuid())
+  vehicleId      String
+  vehicle        Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  runId          String?
+  run            OperationRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+  latitude       Float
+  longitude      Float
+  heading        Float         @default(0)
+  speedKmh       Float         @default(0)
+  accuracyMeters Float?
+  source         String        @default("DRIVER_WEB") // DRIVER_WEB, DEVICE, SIMULATED
+  timestamp      DateTime      @default(now())
 
   @@index([vehicleId, timestamp])
+  @@index([runId, timestamp])
 }
 
 model WhatsAppNotification {

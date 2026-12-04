@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import prisma from "@/lib/db/prisma";
 import { getCacheProvider } from "@/lib/cache/cache.provider";
 import { getPaymentProvider } from "@/lib/payment/payment.provider";
+import { getLiveTrackingProvider } from "@/lib/tracking/tracking.provider";
 import { inventoryConcurrency } from "./inventory.concurrency";
 import type {
   SessionContext,
@@ -266,6 +267,20 @@ export const AGENT_TOOL_DEFINITIONS: ToolDefinitionMetadata[] = [
       properties: {
         pnr_code: { type: "string" },
         cancellation_reason: { type: "string" },
+      },
+      required: ["pnr_code"],
+    },
+  },
+  {
+    name: "get_live_vehicle_tracking",
+    scope: "SUITE_C",
+    requiresOtpOrCustomerAuth: true,
+    description:
+      "Retrieves real-time GPS vehicle position, speed, ETA in minutes, driver name, and pickup status for an authorized booking.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pnr_code: { type: "string", description: "Authorized booking reference." },
       },
       required: ["pnr_code"],
     },
@@ -759,7 +774,8 @@ export class AgentToolExecutor {
         }
 
         const emailMatch = booking.customerEmail.toLowerCase() === queryContact;
-        const phoneMatch = booking.customerPhone.replace(/\D/g, "").endsWith(queryContact.replace(/\D/g, ""));
+        const phoneDigits = queryContact.replace(/\D/g, "");
+        const phoneMatch = phoneDigits.length >= 7 && booking.customerPhone.replace(/\D/g, "").endsWith(phoneDigits);
 
         if (!emailMatch && !phoneMatch) {
           return {
@@ -770,10 +786,10 @@ export class AgentToolExecutor {
           };
         }
 
-        // Generate 6-digit cryptographic OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        // Generate 6-digit cryptographic OTP with attempt budget
+        const otp = crypto.randomInt(100000, 1000000).toString();
         const otpKey = `otp_pnr:${normalizedPnr}`;
-        await this.cache.set(otpKey, { otp, email: booking.customerEmail, pnr: normalizedPnr }, 600);
+        await this.cache.set(otpKey, { otp, email: booking.customerEmail, pnr: normalizedPnr, attempts: 0 }, 600);
 
         // Mask destination for security
         const masked = booking.customerEmail.replace(/(.{2})(.*)(@.*)/, "$1***$3");
@@ -801,9 +817,23 @@ export class AgentToolExecutor {
         const { pnr_code, otp_code } = toolInput;
         const normalizedPnr = String(pnr_code).trim().toUpperCase();
         const otpKey = `otp_pnr:${normalizedPnr}`;
-        const stored = await this.cache.get<{ otp: string; email: string; pnr: string }>(otpKey);
+        const stored = await this.cache.get<{ otp: string; email: string; pnr: string; attempts?: number }>(otpKey);
+        const candidate = String(otp_code ?? "").trim();
 
-        if (!stored || stored.otp !== String(otp_code).trim()) {
+        const matches =
+          Boolean(stored) &&
+          stored!.otp.length === candidate.length &&
+          crypto.timingSafeEqual(Buffer.from(stored!.otp), Buffer.from(candidate));
+
+        if (!stored || !matches) {
+          if (stored) {
+            const nextAttempts = (stored.attempts ?? 0) + 1;
+            if (nextAttempts >= 5) {
+              await this.cache.del(otpKey);
+            } else {
+              await this.cache.set(otpKey, { ...stored, attempts: nextAttempts }, 600);
+            }
+          }
           return {
             data: {
               status: "INVALID_OR_EXPIRED_OTP",
@@ -1054,6 +1084,15 @@ export class AgentToolExecutor {
         if (!booking) {
           return { data: { status: "UNAUTHORIZED", error: "Booking not found or not authorized for this session." } };
         }
+        if (booking.status !== "CONFIRMED") {
+          return {
+            data: {
+              status: "NOT_CANCELLABLE",
+              pnr_code: normalizedPnr,
+              error: `Only confirmed bookings can be cancelled online (current status: ${booking.status}).`,
+            },
+          };
+        }
 
         const tourType = booking.tourDeparture?.tour?.category ?? "SHARED";
         const requiredHours = tourType === "PRIVATE" ? 72 : 24;
@@ -1073,33 +1112,70 @@ export class AgentToolExecutor {
           };
         }
 
-        // 3. Eligible for 100% refund!
+        // 3. Eligible for 100% refund — fail closed on thrown error OR { success: false }
         const totalPaidCad = Number((booking.totalAmount / 100).toFixed(2));
         const paymentProvider = getPaymentProvider();
 
-        let refundSuccess = true;
         for (const payment of booking.payments) {
           try {
-            await paymentProvider.refundPayment(payment.transactionId, payment.amount, {
+            const refundResult = await paymentProvider.refundPayment(payment.transactionId, payment.amount, {
               bookingReference: normalizedPnr,
               reason: cancellation_reason || "Customer self-serve cancellation",
             });
+            if (!refundResult?.success) {
+              return {
+                data: {
+                  status: "REFUND_FAILED",
+                  pnr_code: normalizedPnr,
+                  error: "Refund processing did not succeed; booking was not cancelled. Please contact support.",
+                },
+              };
+            }
           } catch (refundErr) {
-            console.warn("[cancellation] Refund notice:", refundErr);
+            console.error("[cancellation] Refund failed, aborting cancellation:", refundErr);
+            return {
+              data: {
+                status: "REFUND_FAILED",
+                pnr_code: normalizedPnr,
+                error: "Refund processing failed; booking was not cancelled. Please retry or contact support.",
+              },
+            };
           }
         }
 
-        // 4. Update booking and release seats
-        await prisma.$transaction([
-          prisma.booking.update({
-            where: { id: booking.id },
-            data: { status: "CANCELLED", adminNotes: `Self-serve cancelled: ${cancellation_reason || "None"}` },
-          }),
-          prisma.tourDeparture.update({
+        // 4. Atomically claim CONFIRMED booking, clear tracking token, mark payments refunded, and release seats
+        const claimed = await prisma.$transaction(async (tx) => {
+          const updated = await tx.booking.updateMany({
+            where: { id: booking.id, status: "CONFIRMED" },
+            data: {
+              status: "CANCELLED",
+              trackingToken: null,
+              trackingTokenExpiresAt: null,
+              adminNotes: `Self-serve cancelled: ${cancellation_reason || "None"}`,
+            },
+          });
+          if (updated.count === 0) return false;
+          await tx.runBooking.deleteMany({ where: { bookingId: booking.id } });
+          await tx.payment.updateMany({
+            where: { bookingId: booking.id, status: "SUCCEEDED" },
+            data: { status: "REFUNDED" },
+          });
+          await tx.tourDeparture.update({
             where: { id: booking.tourDepartureId },
             data: { capacityBooked: { decrement: booking.totalSeats } },
-          }),
-        ]);
+          });
+          return true;
+        });
+
+        if (!claimed) {
+          return {
+            data: {
+              status: "ALREADY_PROCESSED",
+              pnr_code: normalizedPnr,
+              error: "This booking was already modified or cancelled.",
+            },
+          };
+        }
 
         return {
           data: {
@@ -1108,6 +1184,59 @@ export class AgentToolExecutor {
             refunded_amount_cad: totalPaidCad,
             released_seats: booking.totalSeats,
             message: `Booking ${normalizedPnr} has been cancelled and CAD $${totalPaidCad.toFixed(2)} refunded to your original payment method.`,
+          },
+        };
+      }
+
+      case "get_live_vehicle_tracking": {
+        const { pnr_code } = toolInput;
+        const normalizedPnr = String(pnr_code ?? "").trim().toUpperCase();
+        const booking = await prisma.booking.findFirst({
+          where: {
+            bookingReference: normalizedPnr,
+            status: "CONFIRMED",
+            OR: [
+              ...(session.userId ? [{ customerId: session.userId }] : []),
+              ...(session.authorizedPnr ? [{ bookingReference: session.authorizedPnr }] : []),
+              ...(session.role === "ADMIN" ? [{}] : []),
+            ],
+          },
+          select: { id: true, bookingReference: true, trackingToken: true, trackingTokenExpiresAt: true },
+        });
+        if (!booking) {
+          return { data: { status: "UNAUTHORIZED", error: "Confirmed booking not found or not authorized for this session." } };
+        }
+        const telemetry = await getLiveTrackingProvider().getTelemetryForVerifiedBooking(booking.bookingReference);
+        if (!telemetry) {
+          return {
+            data: {
+              status: "TRACKING_INACTIVE",
+              pnr_code: booking.bookingReference,
+              message: "Live tracking opens shortly before your scheduled pickup.",
+            },
+          };
+        }
+        const safeTrackingToken =
+          booking.trackingToken && booking.trackingTokenExpiresAt && booking.trackingTokenExpiresAt > new Date()
+            ? booking.trackingToken
+            : undefined;
+        return {
+          data: {
+            pnr_code: telemetry.bookingReference,
+            status: telemetry.status,
+            status_label: telemetry.statusLabel,
+            status_description: telemetry.statusDescription,
+            estimated_arrival_minutes: telemetry.estimatedArrivalMinutes,
+            pickup_stop_name: telemetry.pickupStopName,
+            vehicle_name: telemetry.vehicleName,
+            license_plate: telemetry.licensePlate,
+            driver_name: telemetry.driverName,
+            vehicle_coordinates: telemetry.vehicleCoordinates,
+          },
+          card: {
+            type: "tracking_status",
+            trackingToken: safeTrackingToken,
+            telemetry,
           },
         };
       }

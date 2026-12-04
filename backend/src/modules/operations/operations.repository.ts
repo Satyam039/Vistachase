@@ -1,4 +1,5 @@
 import prisma from "@/lib/db/prisma";
+import { ensureTrackingSessionForRun } from "@/lib/tracking/tracking.provider";
 import { dateOnly, timeOfDay } from "@/lib/utils/time";
 
 export interface OperationsDashboardStats {
@@ -150,6 +151,10 @@ export async function createOrUpdateRun(input: CreateRunInput, runId?: string) {
     });
   }
 
+  if (run.status === "DISPATCHED" || run.status === "BOARDING" || run.status === "IN_PROGRESS") {
+    await ensureTrackingSessionForRun(run.id).catch(() => undefined);
+  }
+
   return run;
 }
 
@@ -171,6 +176,10 @@ export async function updateRunStatus(runId: string, status: string, notes?: str
       },
     },
   });
+
+  if (status === "DISPATCHED" || status === "BOARDING" || status === "IN_PROGRESS") {
+    await ensureTrackingSessionForRun(runId).catch(() => undefined);
+  }
 
   return updated;
 }

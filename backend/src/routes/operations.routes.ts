@@ -10,6 +10,7 @@ import {
   getRunManifest,
 } from "@/modules/operations/operations.repository";
 import prisma from "@/lib/db/prisma";
+import { isValidCalendarDate } from "@/lib/tracking/tracking.math";
 import { todayInMountainTime } from "@/lib/utils/time";
 import { syncSeatsFromBokun } from "@/jobs/tasks";
 
@@ -31,6 +32,9 @@ router.use(async (req, res, next) => {
 // 1. Operations Dashboard
 router.get("/dashboard", async (req, res) => {
   try {
+    if (req.query.date !== undefined && !isValidCalendarDate(req.query.date)) {
+      return res.status(400).json({ error: "Invalid date format. Use YYYY-MM-DD." });
+    }
     const date = (req.query.date as string) || todayInMountainTime();
     const data = await getOperationsDashboard(date);
     return res.json({ success: true, ...data });

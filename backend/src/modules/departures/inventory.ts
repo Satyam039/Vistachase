@@ -98,6 +98,8 @@ export async function endBooking(
 ) {
   const moved = await transitionBooking(tx, booking.id, from, to, { reason });
   if (!moved) return false;
+  await tx.booking.update({ where: { id: booking.id }, data: { trackingToken: null, trackingTokenExpiresAt: null } });
+  await tx.runBooking.deleteMany({ where: { bookingId: booking.id } });
   await tx.payment.updateMany({ where: { bookingId: booking.id, status: "PENDING" }, data: { status: "FAILED" } });
   const departure = await tx.tourDeparture.findUnique({
     where: { id: booking.tourDepartureId },
