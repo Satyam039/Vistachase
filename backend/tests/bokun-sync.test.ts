@@ -755,6 +755,14 @@ describe("Bókun start time IDs (owner's doc, 2026-11-05)", () => {
     expect(findSlot(list, DAY, "04:15", ids)?.startTimeId).toBe(6012585);
     expect(findSlot(list, DAY, "05:00", ids)).toBeUndefined();
   });
+  it("never give a multi-start product's only open start to another time (shuttles, 2027-07-04 check)", () => {
+    // Bókun returns only the 06:30 shuttle that day: the others are closed or sold out.
+    const ids = [6012584, 6012585, 6012588, 6012590, 6012592, 6012593, 6012602];
+    const list = [{ date: day, startTime: "06:30", startTimeId: 6012588, availabilityCount: 14 }];
+    expect(findSlot(list, DAY, "06:30", ids)?.startTimeId).toBe(6012588);
+    expect(findSlot(list, DAY, "10:15", ids)).toBeUndefined();
+    expect(findSlot(list, DAY, "03:15", ids)).toBeUndefined();
+  });
   it("fall back to the clock time when Bókun returns none of them (test account)", () => {
     expect(findSlot([{ date: day, startTime: "08:00", startTimeId: 1 }], DAY, "08:00", [4787116])?.startTimeId).toBe(1);
   });
