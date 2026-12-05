@@ -42,5 +42,7 @@ export default async function SearchResultsPage({
   // All tours load once; filtering happens in place on the client.
   const tours = await getTours();
 
-  return <TourSearch tours={toursForTourCards(tours)} initialFilters={initialFilters} />;
+  // The next 60 days for cards and prices, plus the chosen date's departures, however far ahead.
+  // Changing the date updates the URL, which renders this page again with that day's departures.
+  return <TourSearch tours={toursForTourCards(tours, 60, date || undefined)} initialFilters={initialFilters} />;
 }
