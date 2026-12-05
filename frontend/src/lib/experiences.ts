@@ -255,13 +255,14 @@ export function buildExperienceTabs(tours: TourWithAvailability[]): ExperienceTa
  * each departure keeps only what cards, prices and availability read. With `days`, only the
  * departures in the next `days` days are kept (or a tour's first 30, e.g. summer shuttles in
  * winter), which is enough for "from" prices; the first departure with seats after the window is
- * kept too, so a card never says "no dates" when there is one later. The search keeps every date.
+ * kept too, so a card never says "no dates" when there is one later. `alsoDate` keeps that day's
+ * departures as well: the search's chosen date, which can be years ahead (owner, 2026-12-05).
  */
-export function toursForCards(tours: TourWithAvailability[], days?: number): TourWithAvailability[] {
+export function toursForCards(tours: TourWithAvailability[], days?: number, alsoDate?: string): TourWithAvailability[] {
   const until = days ? new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10) : null;
   return tours.map((tour) => {
     const all = Array.isArray(tour.departures) ? tour.departures : [];
-    const inWindow = until ? all.filter((d) => d.date <= until) : all;
+    const inWindow = until ? all.filter((d) => d.date <= until || d.date === alsoDate) : all;
     let kept = until && inWindow.length === 0 ? all.slice(0, 30) : inWindow;
     if (until && !kept.some((d) => d.seatsAvailable > 0)) {
       const later = all.find((d) => d.date > until && d.seatsAvailable > 0);
@@ -297,8 +298,8 @@ export function slimDeparture(d: DepartureAvailability): DepartureAvailability {
  * trim above, minus the long text and media lists a card never reads, so the page doesn't ship
  * every tour's full description, itinerary tabs and FAQs to the browser.
  */
-export function toursForTourCards(tours: TourWithAvailability[], days = 60): TourWithAvailability[] {
-  return toursForCards(tours, days).map((tour) => ({
+export function toursForTourCards(tours: TourWithAvailability[], days = 60, alsoDate?: string): TourWithAvailability[] {
+  return toursForCards(tours, days, alsoDate).map((tour) => ({
     ...tour,
     description: "",
     exclusions: [],
