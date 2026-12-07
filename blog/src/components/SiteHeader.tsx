@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, Moon, Search, Sun, X } from "lucide-react";
@@ -33,47 +34,39 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-canvas/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <Link
-            href="/"
-            className="shrink-0 whitespace-nowrap text-sm font-semibold uppercase tracking-[0.04em] text-ink sm:text-lg sm:tracking-[0.08em] lg:text-xl"
+      <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-3 sm:gap-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-start">
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-expanded={menuOpen}
+            aria-controls="site-navigation-drawer"
+            aria-label="Open navigation menu"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-md border border-border bg-surface px-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface-muted sm:px-3"
           >
-            Tourism Banff
-          </Link>
-          <span className="hidden text-xs text-ink-muted xl:inline">
-            Independent Rockies Travel Guide
-          </span>
+            <Menu className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="hidden text-xs uppercase tracking-wider md:inline">Menu</span>
+          </button>
         </div>
 
-        <nav aria-label="Primary" className="hidden lg:flex lg:items-center lg:gap-1">
-          {CATEGORIES.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.slug}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-evergreen text-evergreen-ink"
-                    : "text-ink hover:bg-surface-muted"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <Link href="/" className="flex min-w-0 flex-col items-center text-center leading-tight">
+          <span className="whitespace-nowrap text-base font-semibold uppercase tracking-[0.06em] text-ink sm:text-xl sm:tracking-[0.1em] lg:text-2xl">
+            Tourism Banff
+          </span>
+          <span className="mt-0.5 whitespace-nowrap text-[10px] text-ink-muted sm:text-xs">
+            Independent Rockies Travel Guide
+          </span>
+        </Link>
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="flex items-center justify-end gap-1 sm:gap-2">
           <Link
             href="/search"
             aria-label="Search guides and destinations"
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-md border border-border bg-surface px-2.5 text-sm font-medium text-ink transition-colors hover:bg-surface-muted sm:px-3"
           >
             <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Search</span>
+            <span className="hidden md:inline">Search</span>
           </Link>
 
           <button
@@ -89,33 +82,21 @@ export function SiteHeader() {
             )}
             <span className="hidden md:inline">{theme === "light" ? "Dark" : "Light"}</span>
           </button>
-
-          <button
-            ref={triggerRef}
-            type="button"
-            onClick={() => setMenuOpen(true)}
-            aria-expanded={menuOpen}
-            aria-controls="mobile-navigation-drawer"
-            aria-label="Open navigation menu"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-sm font-medium text-ink sm:px-3 lg:hidden"
-          >
-            <Menu className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden text-xs uppercase tracking-wider sm:inline">Menu</span>
-          </button>
         </div>
       </div>
 
-      {menuOpen && (
+      {menuOpen &&
+        createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/50 lg:hidden"
+          className="fixed inset-0 z-50 bg-black/50"
           onClick={() => setMenuOpen(false)}
         >
           <div
-            id="mobile-navigation-drawer"
+            id="site-navigation-drawer"
             role="dialog"
             aria-modal="true"
             aria-label="Site navigation"
-            className="ml-auto flex h-full w-full max-w-xs flex-col border-l border-border bg-canvas p-6 shadow-xl"
+            className="mr-auto flex h-full w-full max-w-xs flex-col overflow-y-auto border-r border-border bg-canvas p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
@@ -136,7 +117,7 @@ export function SiteHeader() {
               </button>
             </div>
 
-            <nav aria-label="Mobile" className="mt-6 flex flex-col gap-1">
+            <nav aria-label="Primary" className="mt-6 flex flex-col gap-1">
               {CATEGORIES.map((item) => {
                 const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                 return (
@@ -174,7 +155,7 @@ export function SiteHeader() {
             </p>
           </div>
         </div>
-      )}
+        , document.body)}
     </header>
   );
 }
