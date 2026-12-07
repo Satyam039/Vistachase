@@ -1,0 +1,94 @@
+export type CategorySlug =
+  | "destinations"
+  | "stay"
+  | "eat-drink"
+  | "things-to-do"
+  | "events"
+  | "guides";
+
+export type DestinationSlug =
+  | "banff"
+  | "lake-louise"
+  | "moraine-lake"
+  | "canmore"
+  | "jasper"
+  | "yoho";
+
+export type Season = "all-season" | "summer" | "winter" | "fall";
+
+export interface ArticleSection {
+  id: string;
+  heading: string;
+  paragraphs: string[];
+  bullets?: string[];
+  tip?: string;
+  image?: {
+    src: string;
+    alt: string;
+    caption?: string;
+  };
+}
+
+export interface ArticleSource {
+  label: string;
+  url: string;
+}
+
+export interface Article {
+  slug: string;
+  title: string;
+  kicker: string;
+  excerpt: string;
+  category: CategorySlug;
+  destination: DestinationSlug;
+  season: Season;
+  tags: string[];
+  coverImage: string;
+  coverAlt: string;
+  publishedAt: string;
+  updatedAt: string;
+  readTimeMinutes: number;
+  featured: boolean;
+  leadStory?: boolean;
+  byline: string;
+  sources: ArticleSource[];
+  sections: ArticleSection[];
+  offerIds?: string[];
+}
+
+export interface DestinationHub {
+  slug: DestinationSlug;
+  name: string;
+  region: string;
+  tagline: string;
+  overview: string;
+  bestSeason: string;
+  accessNote: string;
+  coverImage: string;
+  coverAlt: string;
+  seasonalAlert: {
+    title: string;
+    summary: string;
+    officialLabel: string;
+    officialUrl: string;
+  };
+  highlights: string[];
+}
+
+export type CommercialRelationship = "related-company" | "affiliate";
+
+export interface OfferCardData {
+  id: string;
+  partner: string;
+  relationship: CommercialRelationship;
+  badgeLabel: string;
+  disclosure: string;
+  title: string;
+  description: string;
+  destination: DestinationSlug | "calgary";
+  category: CategorySlug;
+  ctaLabel: string;
+  href: string;
+  image: string;
+  imageAlt: string;
+}
