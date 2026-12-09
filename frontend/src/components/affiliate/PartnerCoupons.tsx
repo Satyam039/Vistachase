@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-type Scope = "SHARED" | "PRIVATE" | "SHUTTLE";
+type Scope = "SHARED" | "PRIVATE" | "SHUTTLE" | "AIRPORT_TRANSFER";
 type State = "ACTIVE" | "INACTIVE" | "SCHEDULED" | "EXPIRED";
 
 interface Coupon {
@@ -29,6 +29,7 @@ const SCOPES: { value: Scope; label: string }[] = [
   { value: "SHARED", label: "Shared tours" },
   { value: "PRIVATE", label: "Private tours" },
   { value: "SHUTTLE", label: "Shuttles" },
+  { value: "AIRPORT_TRANSFER", label: "Airport transfers" },
 ];
 const STATE: Record<State, { label: string; cls: string }> = {
   ACTIVE: { label: "Active", cls: "bg-emerald-50 text-emerald-700" },
@@ -36,7 +37,7 @@ const STATE: Record<State, { label: string; cls: string }> = {
   SCHEDULED: { label: "Starts later", cls: "bg-amber-50 text-amber-700" },
   EXPIRED: { label: "Expired", cls: "bg-slate-100 text-slate-600" },
 };
-const scopeText = (a: Scope[]) => (a.length === SCOPES.length ? "Shared, private & shuttles" : SCOPES.filter((s) => a.includes(s.value)).map((s) => s.label).join(", "));
+const scopeText = (a: Scope[]) => (a.length === SCOPES.length ? "Everywhere" : SCOPES.filter((s) => a.includes(s.value)).map((s) => s.label).join(", "));
 const fmtDay = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null);
 
 export function PartnerCoupons() {

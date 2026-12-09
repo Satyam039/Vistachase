@@ -278,6 +278,25 @@ describe("repriceBooking", () => {
     const fixed = { ...booking, priceSnapshot: { ...booking.priceSnapshot, discountCents: 5000, promo: { code: "TAKE50", amountOffCents: 5000 } } };
     expect(repriceBooking(fixed, dep, dep, { adults: 1, children: 0, infants: 0 }).totalCents).toBe(5000);
   });
+  it("never applies a transferOnly promo against the tour fare", () => {
+    const xferOnly = {
+      ...booking,
+      priceSnapshot: {
+        pricing: "PER_GUEST",
+        adultUnitCents: 10000,
+        childUnitCents: 8000,
+        infantUnitCents: null,
+        fareCents: 20000,
+        discountCents: 0,
+        promo: { code: "FREEAIRPORT", percent: 0, transferOnly: true, appliesTo: ["AIRPORT_TRANSFER"] },
+      },
+    };
+    expect(repriceBooking(xferOnly, dep, dep, { adults: 2, children: 0, infants: 0 })).toMatchObject({
+      fareCents: 20000,
+      discountCents: 0,
+      totalCents: 20000,
+    });
+  });
 });
 
 describe("Sign-in lifetime", () => {

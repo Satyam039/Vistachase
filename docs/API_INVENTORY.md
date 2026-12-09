@@ -30,6 +30,7 @@ Legend: **Guard** = who may call it. *public* = anyone. *user* = signed-in user,
 | DELETE | `/api/reservations/hold` | public (token) | – | – | `BookingCheckoutClient` | `?token=` (note: different parameter name from GET). |
 | POST | `/api/pricing/quote` | public | `promo_quote` 20/min | zod | checkout | Promo-code check; server prices with `priceBooking()`. |
 | POST | `/api/bookings` | public (user optional) | `booking_create` 5/min | zod | checkout | Server re-prices; checks hold, status, **cutoff (this branch)**, enquiry-only products, party size, capacity; Bókun reserve; starts payment. Affiliate from `vc_ref` cookie (ACTIVE partners only, **no self-referral — this branch**). |
+| POST | `/api/bookings/lookup` | ref + email match | `booking_lookup` 15/10min IP, 10/15min ref | zod | `/account/trips` | Unauthenticated booking lookup (by `VC-...`, voucher code, or Bókun ID + booking email). Returns trip sibling days and signed voucher/review tokens without weakening `GET /api/bookings`. |
 | GET | `/api/bookings` | signed link, owner or staff | `booking_read` 30/min | zod | voucher, `/account/trips` | `?ref=&t=`; a reference alone is not enough. |
 | POST | `/api/bookings/cancel` | owner (email or session) | `booking_cancel` 5/min | zod | `/account/trips` | 72-hour policy; cancels in Bókun; refunds via the payment provider. |
 | POST | `/api/enquiries` | public | `enquiry_create` | zod | `ContactForm` | Saved, then emailed to `ENQUIRIES_TO`. |
@@ -60,7 +61,8 @@ Legend: **Guard** = who may call it. *public* = anyone. *user* = signed-in user,
 | POST | `/api/admin/dispatch/check-in`, `/api/admin/checkin` | staff | zod | `/admin/dispatch`, `/admin/checkin` | Boarding / QR check-in. |
 | POST | `/api/admin/departures/capacity` | staff [ADMIN, OPERATOR] | zod | – | Change a departure's total seats (audited). No UI. |
 | GET | `/api/admin/enquiries`, PATCH `/api/admin/enquiries/:id` | staff | zod | – | **API only, no admin page.** |
-| GET | `/api/admin/bookings`, PATCH `/api/admin/bookings/:id` | staff | zod | – | **API only.** |
+| GET | `/api/admin/bookings`, PATCH `/api/admin/bookings/:id` | staff | zod | `/admin/bookings` | Defaults to `view=upcoming` (`CONFIRMED`, nearest tour date first); supports `view=past|all`, `from`/`to`, `sort`, `page`/`limit`. |
+| GET | `/api/admin/reports/bookings`, `/api/admin/reports/bookings/export` | staff [ADMIN, OPERATOR] | zod | `/admin/reports` | Filtered booking & passenger summary + CSV (UTF-8 BOM, formula-safe) and Excel (`.xlsx`) downloads. Audited (`EXPORT_BOOKING_REPORT`). |
 | POST | `/api/admin/bookings/:id/resend-voucher` | staff | – | – | **API only.** |
 | GET | `/api/admin/audit-logs` | staff [ADMIN] | – | – | **API only.** |
 | GET | `/api/admin/staff`, PATCH `/api/admin/staff/:id` | staff [ADMIN] | zod (PATCH) | – | **API only.** Role changes. |

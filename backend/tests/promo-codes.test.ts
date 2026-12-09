@@ -171,7 +171,7 @@ describe("promo codes", () => {
 
     const shared = await departure();
     const shuttle = await departure(12, shuttleTour.id);
-    const priv = await departure(1, privateTour.id);
+    const priv = await departure(13, privateTour.id);
 
     // Shuttle-only code: refused on a shared tour (Apply and booking), accepted on a shuttle.
     const sharedQuote = await quote(shared.id, "shuttle20");
@@ -196,7 +196,7 @@ describe("promo codes", () => {
     expect(legacy.appliesTo).toEqual([]);
     for (const d of [shared, shuttle, priv]) expect((await quote(d.id, "LEGACY5")).status).toBe(200);
     const list = await request(app).get("/api/admin/promo-codes").set("Cookie", adminCookie);
-    expect(list.body.promos.find((p: { code: string }) => p.code === "LEGACY5").appliesTo).toEqual(["SHARED", "PRIVATE", "SHUTTLE"]);
+    expect(list.body.promos.find((p: { code: string }) => p.code === "LEGACY5").appliesTo).toEqual(["SHARED", "PRIVATE", "SHUTTLE", "AIRPORT_TRANSFER"]);
 
     // Editing where it applies; a package checks every day's tour.
     const edited = await request(app).patch(`/api/admin/promo-codes/${made.body.promo.id}`).set("Cookie", adminCookie).send({ appliesTo: ["SHARED"] });
@@ -220,5 +220,106 @@ describe("promo codes", () => {
     expect(edited.status).toBe(200);
     expect(edited.body.promo).toMatchObject({ percentOff: null, amountOffCents: 2500, maxUses: 3 });
     expect(await prisma.auditLog.count({ where: { entityType: "PromoCode", entityId: made.body.promo.id } })).toBe(2);
+  });
+
+  it("AIRPORT_TRANSFER 100% coupon makes airport transfer $0, keeps tour fare unchanged, enforces limits, and refuses regular tours", async () => {
+    const made = await create({
+      code: "FREEAIRPORT100",
+      kind: "PERCENT",
+      value: 100,
+      appliesTo: ["AIRPORT_TRANSFER"],
+      startsOn: "2020-01-01",
+      endsOn: "2099-12-31",
+      maxUses: 1,
+      note: "Complimentary airport transfer",
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.promo.appliesTo).toEqual(["AIRPORT_TRANSFER"]);
+
+    const shared = await departure();
+    const privateTour = await prisma.tour.findFirstOrThrow({ where: { category: "PRIVATE" } });
+    const priv = await departure(13, privateTour.id);
+
+    // Rejected on regular shared tours (quote + booking)
+    const sharedQuote = await quote(shared.id, "FREEAIRPORT100");
+    expect(sharedQuote.status).toBe(404);
+    expect(sharedQuote.body.error).toMatch(/airport transfers only/);
+    const sharedBook = await createBooking(guest(shared.id, 31, "FREEAIRPORT100"));
+    expect(sharedBook.success).toBe(false);
+    expect(sharedBook.error).toMatch(/airport transfers only/);
+
+    // Rejected on private tour without an airport transfer
+    const privNoTransferBook = await createBooking({
+      ...guest(priv.id, 32, "FREEAIRPORT100"),
+      adultsCount: 2,
+    });
+    expect(privNoTransferBook.success).toBe(false);
+    expect(privNoTransferBook.error).toMatch(/airport transfers only/i);
+
+    // /api/pricing/promo rejects without airport transfer, accepts with airport transfer
+    const pkgNoXfer = await request(app)
+      .post("/api/pricing/promo")
+      .set("X-Forwarded-For", "198.51.100.251")
+      .send({ promoCode: "FREEAIRPORT100", packageSlug: "two-day-rockies-explorer-private", hasAirportTransfer: false });
+    expect(pkgNoXfer.status).toBe(404);
+    const pkgShared = await request(app)
+      .post("/api/pricing/promo")
+      .set("X-Forwarded-For", "198.51.100.251")
+      .send({ promoCode: "FREEAIRPORT100", packageSlug: "two-day-rockies-explorer", hasAirportTransfer: true });
+    expect(pkgShared.status).toBe(404);
+    const pkgOk = await request(app)
+      .post("/api/pricing/promo")
+      .set("X-Forwarded-For", "198.51.100.251")
+      .send({ promoCode: "FREEAIRPORT100", packageSlug: "two-day-rockies-explorer-private", hasAirportTransfer: true });
+    expect(pkgOk.status).toBe(200);
+    expect(pkgOk.body).toMatchObject({ success: true, discountPercent: 100, appliesToTours: false, appliesToAirportTransfer: true });
+
+    // Applied to private tour with priced airport transfer: transfer payable becomes $0, tour fare stays $200.00 (20000 cents)
+    const ok = await createBooking({
+      ...guest(priv.id, 33, "FREEAIRPORT100"),
+      adultsCount: 2,
+      airportTransfer: {
+        type: "ARRIVAL",
+        area: "BANFF",
+        arrivalDate: "2028-07-01",
+        arrivalTime: "14:00",
+        from: "Calgary Airport (YYC)",
+        to: "Fairmont Banff Springs",
+      },
+    });
+    expect(ok.success).toBe(true);
+    const booking = await prisma.booking.findUniqueOrThrow({ where: { id: ok.booking!.id }, include: { items: true } });
+    expect(booking.subtotal).toBe(20000);
+    expect(booking.addOnsTotal).toBe(0);
+    expect(booking.totalAmount).toBe(20000);
+    expect(booking.priceSnapshot).toMatchObject({
+      fareCents: 20000,
+      discountCents: 0,
+      promo: { code: "FREEAIRPORT100", transferOnly: true, appliesTo: ["AIRPORT_TRANSFER"] },
+      airportTransfer: { priceCents: 36400, discountCents: 36400, promoCode: "FREEAIRPORT100" },
+    });
+    expect(booking.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Calgary Airport transfer, arrival only (Banff)", price: 36400 }),
+        expect.objectContaining({ name: "Promo FREEAIRPORT100: airport transfer discount", price: -36400 }),
+      ]),
+    );
+
+    // Usage limit enforced on second attempt
+    const priv2 = await departure(13, privateTour.id);
+    const second = await createBooking({
+      ...guest(priv2.id, 34, "FREEAIRPORT100"),
+      adultsCount: 2,
+      airportTransfer: {
+        type: "ARRIVAL",
+        area: "BANFF",
+        arrivalDate: "2028-07-02",
+        arrivalTime: "14:00",
+        from: "Calgary Airport (YYC)",
+        to: "Fairmont Banff Springs",
+      },
+    });
+    expect(second.success).toBe(false);
+    expect(second.error).toMatch(/fully used|limit|reached/i);
   });
 });

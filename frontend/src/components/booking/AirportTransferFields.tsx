@@ -202,17 +202,23 @@ export function AirportTransferBreakdown({
   guests,
   prices,
   areas,
+  promoDiscountDollars = 0,
+  promoCode,
 }: {
   value: AirportTransferValue;
   guests: number;
   prices: AirportTransferPrices | null;
   /** Only these areas are offered (Three-Day: Banff and Canmore). */
   areas?: readonly AirportArea[];
+  promoDiscountDollars?: number;
+  promoCode?: string;
 }) {
   const shown = prices ? prices.areas.filter((a) => !areas || areas.includes(a.area)) : [];
   const quote = airportTransferQuote(value, guests, prices);
   const area = AREAS.find((a) => a.id === value.area)?.label;
   const type = TYPES.find((t) => t.id === value.type);
+  const transferDiscount = quote ? Math.min(quote.total, Math.max(0, promoDiscountDollars)) : 0;
+  const netTransferTotal = quote ? Math.max(0, quote.total - transferDiscount) : 0;
   let body: React.ReactNode;
   if (!prices) body = <p>Loading transfer prices…</p>;
   else if (guests > prices.maxGuests) body = <p>{AIRPORT_TRANSFER_PRICE_NOTE} (groups over {prices.maxGuests}).</p>;
@@ -242,9 +248,15 @@ export function AirportTransferBreakdown({
             {quote.transfers} × {cad(quote.unit)}
           </dd>
         </div>
+        {transferDiscount > 0 && (
+          <div className="flex justify-between gap-4 text-emerald-800">
+            <dt>Promo {promoCode ?? "code"} discount</dt>
+            <dd className="tabular-nums">−{cad(transferDiscount)}</dd>
+          </div>
+        )}
         <div className="flex justify-between gap-4 border-t border-slate-200 pt-1 font-medium text-obsidian-900">
-          <dt>Airport transfer total</dt>
-          <dd className="tabular-nums">{cad(quote.total)}</dd>
+          <dt>{transferDiscount > 0 ? "Airport transfer payable" : "Airport transfer total"}</dt>
+          <dd className="tabular-nums">{netTransferTotal === 0 ? "CAD $0.00" : cad(netTransferTotal)}</dd>
         </div>
       </dl>
     );
@@ -270,6 +282,8 @@ export function AirportTransferDetails({
   guests,
   areas,
   areaNote,
+  promoDiscountDollars = 0,
+  promoCode,
 }: {
   value: AirportTransferValue;
   onChange: (value: AirportTransferValue) => void;
@@ -281,6 +295,8 @@ export function AirportTransferDetails({
   areas?: readonly AirportArea[];
   /** Under the areas, e.g. how to ask for a Lake Louise transfer. */
   areaNote?: string;
+  promoDiscountDollars?: number;
+  promoCode?: string;
 }) {
   const prices = useAirportTransferPrices();
   const set = (key: keyof AirportTransferValue) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [key]: e.target.value });
@@ -413,7 +429,7 @@ export function AirportTransferDetails({
         </div>
       </fieldset>
       {areaNote && <p className="text-xs text-slate-600">{areaNote}</p>}
-      <AirportTransferBreakdown value={value} guests={guests} prices={prices} areas={areas} />
+      <AirportTransferBreakdown value={value} guests={guests} prices={prices} areas={areas} promoDiscountDollars={promoDiscountDollars} promoCode={promoCode} />
       {error && (
         <p id="airport-transfer-error" role="alert" className="text-sm text-red-700">
           {error}

@@ -4,7 +4,9 @@
 
 import { Router, type Request } from "express";
 import { rateLimitMiddleware } from "@/lib/security/rate-limit-middleware";
+import { checkRateLimit } from "@/lib/security/rate-limiter";
 import { cancelBooking, createBooking, getBookingByReference, paymentState } from "@/modules/bookings/booking.repository";
+import { bookingLookupSchema, lookupGuestBookings } from "@/modules/bookings/booking-lookup";
 import { getAuthenticatedStaff, getAuthenticatedUser, getSessionUser, ownsBooking } from "@/lib/auth/admin-guard";
 import { signBookingLink, verifyBookingLink, voucherLink } from "@/lib/security/signed-links";
 import { paymentSummary } from "@/modules/bookings/deposit";
@@ -49,6 +51,7 @@ const createSchema = z.object({
   activityGuests: activityGuestsSchema.optional(),
   // Combined Ice Explorer + Skywalk request (Private Columbia Icefield): how many guests join.
   activityParticipants: activityParticipantsSchema.optional(),
+  source: z.enum(["WEBSITE", "CONCIERGE"]).optional(),
 });
 
 router.post("/", rateLimitMiddleware("booking_create", { maxRequests: 5, windowSeconds: 60 }), async (req, res, next) => {
@@ -116,6 +119,7 @@ const packageSchema = z.object({
   finalDestination: z
     .object({ area: z.enum(["BANFF", "CANMORE", "LAKE_LOUISE", "CALGARY", "CALGARY_AIRPORT"]), address: z.string().trim().max(200).optional() })
     .optional(),
+  source: z.enum(["WEBSITE", "CONCIERGE"]).optional(),
 });
 
 // A package (modules/bookings/package-booking.ts): one booking per day, one payment for all of them.
@@ -172,6 +176,29 @@ router.get("/package-activities", (_req, res) => {
 router.get("/airport-transfer", (_req, res) => {
   res.set("Cache-Control", "public, max-age=300");
   res.json({ success: true, prices: airportTransferPriceList() });
+});
+
+// Guest booking lookup without login: requires both booking reference (or Bókun/voucher code) and email.
+router.post("/lookup", rateLimitMiddleware("booking_lookup", { maxRequests: 15, windowSeconds: 600 }), async (req, res, next) => {
+  try {
+    const body = parseOr400(bookingLookupSchema, req.body, res);
+    if (!body) return;
+    try {
+      const refLimit = await checkRateLimit(`booking_lookup_ref:${body.reference}`, { maxRequests: 10, windowSeconds: 900 });
+      if (!refLimit.allowed) {
+        return res.status(429).json({ success: false, error: "Too many lookup attempts for this booking reference. Please try again later.", retryAfter: refLimit.resetSeconds });
+      }
+    } catch {
+      // Fail open if Redis is down
+    }
+    const result = await lookupGuestBookings(body.reference, body.email);
+    if (!result.ok) {
+      return res.status(result.status).json({ success: false, code: result.code, error: result.error });
+    }
+    return res.json({ success: true, bookings: result.bookings });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get("/voucher.pdf", rateLimitMiddleware("booking_read", { maxRequests: 30, windowSeconds: 60 }), async (req, res, next) => {

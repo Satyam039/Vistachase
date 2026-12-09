@@ -60,7 +60,7 @@ const COUPON_STYLE: Record<string, string> = {
   SCHEDULED: "bg-summit-100 text-obsidian-900",
   EXPIRED: "bg-obsidian-100 text-slate-700",
 };
-const SCOPE: Record<string, string> = { SHARED: "Shared", PRIVATE: "Private", SHUTTLE: "Shuttles" };
+const SCOPE: Record<string, string> = { SHARED: "Shared", PRIVATE: "Private", SHUTTLE: "Shuttles", AIRPORT_TRANSFER: "Airport transfers" };
 const words = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
 const money = (n: number) => `$${n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: iso.length === 10 ? "UTC" : "America/Edmonton" }) : "–");

@@ -61,6 +61,20 @@ export function todayInMountainTime(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** Shifts a YYYY-MM-DD calendar date by `days` and returns YYYY-MM-DD. */
+export function addDaysMountain(day: string, days: number): string {
+  const d = dateOnly(day);
+  d.setUTCDate(d.getUTCDate() + days);
+  return formatDateOnly(d);
+}
+
+/** UTC instant for 00:00 Mountain Time on `day` (+ `plusDays`). */
+export function startOfMountainDay(day: string, plusDays = 0): Date {
+  const d = dateOnly(day);
+  d.setUTCDate(d.getUTCDate() + plusDays);
+  return getMountainTimeInstant(d, timeOfDay("00:00"));
+}
+
 /**
  * Express "json replacer": every API response sends departure dates and times in the shape the
  * frontend expects ("2026-10-08", "08:30"), even where a route returns database rows directly.

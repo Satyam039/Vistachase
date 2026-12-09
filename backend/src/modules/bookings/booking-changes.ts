@@ -78,7 +78,7 @@ interface Snapshot {
   party?: Party;
   fareCents?: number;
   discountCents?: number;
-  promo?: { amountOffCents?: number; percent?: number } | null;
+  promo?: { amountOffCents?: number; percent?: number; transferOnly?: boolean } | null;
   addOnsCents?: number;
   /** Money kept by earlier changes (policy), still part of the total. */
   keptCents?: number;
@@ -128,8 +128,13 @@ export function repriceBooking(booking: PricedBooking, current: PricedDep, targe
   }
   // The discount they booked with: a fixed amount stays (at most the fare), a percentage stays in proportion.
   // A fixed amount that partly came off the airport transfer (kept in the add-ons) counts only once.
+  // Transfer-only coupons never reduce tour fares.
   const onTransfer = (snap.airportTransfer as { discountCents?: number } | undefined)?.discountCents ?? 0;
-  const fixedOff = snap.promo?.amountOffCents && !snap.promo?.percent ? Math.max(0, snap.promo.amountOffCents - onTransfer) : null;
+  const fixedOff = snap.promo?.transferOnly
+    ? 0
+    : snap.promo?.amountOffCents && !snap.promo?.percent
+      ? Math.max(0, snap.promo.amountOffCents - onTransfer)
+      : null;
   const discount = fixedOff != null ? Math.min(fixedOff, fare) : oldFare > 0 ? Math.round((fare * oldDiscount) / oldFare) : 0;
   const subtotal = fare - discount;
   return { vehicle, fareCents: fare, discountCents: discount, subtotalCents: subtotal, addOnsCents: addOns, keptCents: kept, totalCents: subtotal + addOns + kept };

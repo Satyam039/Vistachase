@@ -344,6 +344,7 @@ export function ConciergeCheckout(props: ConciergeCheckoutProps) {
           airportTransfer: offersAirport && airport ? airportTransferPayload(airportTransfer) : undefined,
           promoCode: promo?.code,
           paymentPlan: "FULL",
+          source: "CONCIERGE",
         }),
       }).catch(() => null);
       const data = res ? await res.json().catch(() => null) : null;
@@ -601,7 +602,7 @@ export function ConciergeCheckout(props: ConciergeCheckoutProps) {
                 </button>
                 <button type="button" className={PRIMARY} onClick={book} disabled={busy}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
-                  Continue to payment
+                  {total <= 0 ? "Confirm free booking" : "Continue to payment"}
                 </button>
               </div>
             </>

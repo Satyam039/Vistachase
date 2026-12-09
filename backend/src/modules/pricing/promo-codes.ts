@@ -14,6 +14,7 @@ export interface ResolvedPromo {
   code: string;
   percentOff: number | null;
   amountOffCents: number | null;
+  appliesTo: PromoScope[];
   /** A partner's own coupon: the partner's referral code, so the booking credits them. */
   affiliateCode?: string | null;
 }
@@ -23,14 +24,25 @@ export type PromoLookup =
   | { ok: false; reason: "unknown" | "inactive" | "not_started" | "expired" | "used_up" | "not_applicable"; error: string };
 
 /** Where a coupon can be used (Admin → Coupons → "Where does it apply"). */
-export const PROMO_SCOPES = ["SHARED", "PRIVATE", "SHUTTLE"] as const;
+export const PROMO_SCOPES = ["SHARED", "PRIVATE", "SHUTTLE", "AIRPORT_TRANSFER"] as const;
 export type PromoScope = (typeof PROMO_SCOPES)[number];
-const SCOPE_NAMES: Record<PromoScope, string> = { SHARED: "shared tours", PRIVATE: "private tours", SHUTTLE: "shuttles" };
+const SCOPE_NAMES: Record<PromoScope, string> = {
+  SHARED: "shared tours",
+  PRIVATE: "private tours",
+  SHUTTLE: "shuttles",
+  AIRPORT_TRANSFER: "airport transfers",
+};
 
-/** "shared tours and shuttles"; empty list = everywhere. */
+/** Effective scopes: empty list = legacy "everywhere" code (pre-2026-11-22). */
+export function effectiveScopes(appliesTo: readonly string[]): PromoScope[] {
+  const valid = PROMO_SCOPES.filter((s) => appliesTo.includes(s));
+  return appliesTo.length === 0 ? [...PROMO_SCOPES] : valid;
+}
+
+/** "shared tours, private tours, shuttles and airport transfers"; empty list = everywhere. */
 export function scopeLabel(appliesTo: readonly string[]) {
   const names = PROMO_SCOPES.filter((s) => appliesTo.includes(s)).map((s) => SCOPE_NAMES[s]);
-  if (names.length === 0 || names.length === PROMO_SCOPES.length) return "all shared tours, private tours and shuttles";
+  if (names.length === 0 || names.length === PROMO_SCOPES.length) return "all shared tours, private tours, shuttles and airport transfers";
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
@@ -38,6 +50,27 @@ export function scopeLabel(appliesTo: readonly string[]) {
 export function promoCovers(appliesTo: readonly string[], categories: readonly (string | null | undefined)[]) {
   if (appliesTo.length === 0) return true;
   return categories.every((c) => !!c && appliesTo.includes(c));
+}
+
+export function promoAppliesToTourCategories(appliesTo: readonly string[], categories: readonly (string | null | undefined)[]) {
+  if (categories.length === 0) return false;
+  return promoCovers(appliesTo, categories);
+}
+
+export function promoAppliesToTransfer(appliesTo: readonly string[]) {
+  return effectiveScopes(appliesTo).includes("AIRPORT_TRANSFER");
+}
+
+export interface PromoContext {
+  categories?: readonly (string | null | undefined)[];
+  hasAirportTransfer?: boolean;
+}
+
+export function promoCoversContext(appliesTo: readonly string[], context: PromoContext) {
+  const toursOk = context.categories && context.categories.length > 0 ? promoAppliesToTourCategories(appliesTo, context.categories) : false;
+  const transferOk = Boolean(context.hasAirportTransfer) && promoAppliesToTransfer(appliesTo);
+  if (!context.categories && context.hasAirportTransfer === undefined) return true;
+  return toursOk || transferOk;
 }
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -61,13 +94,18 @@ export async function promoUses(code: string, db: Db = prisma, excludeBookingId?
 }
 
 /**
- * Whether `code` can be used now, and what it takes off. `categories`: the tour categories being
- * booked (one for a single booking, each day's for a package); left out, "Where does it apply"
- * isn't checked (the booking checks it again with the real tour).
+ * Whether `code` can be used now, and what it takes off. Accepts either a legacy tour-category
+ * array or a `{ categories, hasAirportTransfer }` context.
  */
-export async function lookupPromo(rawCode: string | null | undefined, db: Db = prisma, now = new Date(), categories?: readonly (string | null | undefined)[]): Promise<PromoLookup> {
+export async function lookupPromo(
+  rawCode: string | null | undefined,
+  db: Db = prisma,
+  now = new Date(),
+  target?: readonly (string | null | undefined)[] | PromoContext,
+): Promise<PromoLookup> {
   const code = normalizeCode(rawCode ?? "");
   if (!code) return { ok: false, reason: "unknown", error: "Enter a promo code." };
+  const context: PromoContext | undefined = target === undefined ? undefined : Array.isArray(target) ? { categories: target } : (target as PromoContext);
 
   const row = await db.promoCode.findUnique({ where: { code }, include: { affiliate: { select: { code: true, status: true } } } });
   if (row) {
@@ -78,14 +116,22 @@ export async function lookupPromo(rawCode: string | null | undefined, db: Db = p
     if (row.maxUses != null && (await promoUses(code, db)) >= row.maxUses) {
       return { ok: false, reason: "used_up", error: "This promo code has already been fully used." };
     }
-    if (categories && !promoCovers(row.appliesTo, categories)) {
-      return { ok: false, reason: "not_applicable", error: `This promo code can't be used for this booking. It works on ${scopeLabel(row.appliesTo)} only.` };
+    const scopes = effectiveScopes(row.appliesTo);
+    if (context && !promoCoversContext(row.appliesTo, context)) {
+      const transferOnly = promoAppliesToTransfer(row.appliesTo) && (!context.categories?.length || !promoAppliesToTourCategories(row.appliesTo, context.categories));
+      return {
+        ok: false,
+        reason: "not_applicable",
+        error: transferOnly && !context.hasAirportTransfer
+          ? "This promo code applies to eligible airport transfers only. Add an airport transfer to your booking to use it."
+          : `This promo code can't be used for this booking. It works on ${scopeLabel(row.appliesTo)} only.`,
+      };
     }
-    return { ok: true, promo: { code, percentOff: row.percentOff, amountOffCents: row.amountOffCents, affiliateCode: row.affiliate?.code ?? null } };
+    return { ok: true, promo: { code, percentOff: row.percentOff, amountOffCents: row.amountOffCents, appliesTo: scopes, affiliateCode: row.affiliate?.code ?? null } };
   }
 
   const percent = promoPercent(code);
-  if (percent != null) return { ok: true, promo: { code, percentOff: percent, amountOffCents: null } };
+  if (percent != null) return { ok: true, promo: { code, percentOff: percent, amountOffCents: null, appliesTo: [...PROMO_SCOPES] } };
   return { ok: false, reason: "unknown", error: "Invalid or expired promo code" };
 }
 

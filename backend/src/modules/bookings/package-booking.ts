@@ -335,7 +335,10 @@ export async function createPackageBooking(input: CreatePackageInput): Promise<P
   // the code's lock. A partner's voucher code takes nothing off; it only credits the partner.
   let packagePromo: ResolvedPromo | null = null;
   if (input.promoCode?.trim()) {
-    const found = await lookupPromo(input.promoCode, prisma, new Date(), await packageCategories(pkg));
+    const found = await lookupPromo(input.promoCode, prisma, new Date(), {
+      categories: await packageCategories(pkg),
+      hasAirportTransfer: Boolean(input.airportTransfer),
+    });
     if (found.ok) packagePromo = found.promo;
     else if (found.reason !== "unknown") return { success: false, error: `${found.error} Please remove it and try again.` };
   }
@@ -370,6 +373,7 @@ export async function createPackageBooking(input: CreatePackageInput): Promise<P
         departureId,
         idempotencyKey: dayKey(input.idempotencyKey, i + 1),
         paymentPlan: plan,
+        source: input.source,
         // A private journey's airport transfer (both ways) is booked once, with Day 1.
         airportTransfer: i === 0 ? input.airportTransfer : undefined,
         // So are its activities, priced on the server (package-activities.ts).

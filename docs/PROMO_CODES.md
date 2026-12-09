@@ -24,11 +24,12 @@ turn one off. API: `GET/POST /api/affiliates/me/coupons`, `PATCH/DELETE /api/aff
   the airport transfer (see below), never off add-on activities; a fixed amount never takes the price
   below 0. A 100% code makes a
   free booking that is confirmed without payment.
-- **Where does it apply**: shared tours, private tours and/or shuttles (one, two or all three).
-  Checked when the guest presses Apply and again when the booking is made, by the tour's category;
-  a package counts each day's tour, and every day must be covered. Codes saved before this setting
-  existed (empty list) work everywhere; `PROMO_CODES` setting codes work everywhere. Activity
-  tickets and other categories aren't covered by a limited code.
+- **Where does it apply**: shared tours, private tours, shuttles, and/or airport transfers (`SHARED`, `PRIVATE`, `SHUTTLE`, `AIRPORT_TRANSFER`; one, several, or all four).
+  Checked when the guest presses Apply and again when the booking is made, by the tour's category and
+  whether a priced airport transfer is present; a package counts each day's tour (unless the code
+  is `AIRPORT_TRANSFER`-only). Codes saved before this setting existed (empty list) work everywhere;
+  `PROMO_CODES` setting codes work everywhere. Activity tickets and other categories aren't covered by
+  a limited code.
 - **Start date / End date** (optional): Banff time, the whole last day included. The day the guest
   books counts, not the tour date.
 - **Use limit** (optional): bookings made with the code. Unpaid bookings that expire and cancelled
@@ -72,18 +73,11 @@ code once: only Day 1's `priceSnapshot.promo.code` carries it (the other days ke
 and note the code under `promo.packagePromo`). The page checks the code with `POST /api/pricing/promo`;
 the server checks it again, under the code's lock, when Day 1 is booked.
 
-## Airport transfers (owner, 2026-11-27)
+## Airport transfers (owner, 2026-11-27; transfer-only scope 9u)
 
-The same code comes off the Calgary Airport transfer booked with a private journey (Day 1), with the
-same checks (dates, on/off, use limit, "Where does it apply" by the tours' category). A percent code
-takes the same percent off the transfer; a fixed-amount code takes whatever it didn't already take off
-Day 1's fare, at most the transfer. It is still one use of the code. The package deal's own 10% never
-applies to the transfer.
+A promo code can apply to tours plus airport transfers (legacy empty scope, or a code combining `PRIVATE` + `AIRPORT_TRANSFER`), or be restricted exclusively to `AIRPORT_TRANSFER`:
 
-The booking keeps the transfer's full price as its item and adds a negative item
-"Promo CODE: airport transfer discount", so the fare discount (and date changes, which re-price the
-fare) stay as they were. `priceSnapshot.airportTransfer` gets `discountCents` and `promoCode`, and the
-transfer line in emails, the itinerary/voucher PDF and Admin reads "..., promo CODE -CAD 72.80, CAD 655.20
-after discount". The checkout shows the transfer price, a "Promo CODE · airport transfer" saving and
-the total; Stripe is charged that total. Code: `transferPromoDiscount()` in
-`backend/src/modules/pricing/booking-pricing.ts`, used in `booking.repository.ts`.
+- **`AIRPORT_TRANSFER`-only codes (100% or partial)**: Accepted only when the booking has a priced Calgary airport transfer on an eligible private tour/journey (refused on shared tours, shuttles, and private bookings without a transfer). Discounts **only** the airport transfer fee (so a 100% `AIRPORT_TRANSFER` coupon brings the transfer payable to `$0.00` without discounting tour fares). Recorded in `priceSnapshot.promo` with `transferOnly: true` and `transferDiscountCents`; re-pricing (`repriceBooking`) keeps tour fares undiscounted.
+- **Combined tour + transfer codes**: Percent codes discount each day/transfer by that percentage; fixed-amount codes discount Day 1's fare first and apply any remainder up to the transfer price. Still counts as one use of the code. The package deal's own 10% never applies to the transfer.
+
+The booking keeps the transfer's full price as its item and adds a negative item "Promo CODE: airport transfer discount". `priceSnapshot.airportTransfer` gets `discountCents` and `promoCode`, `transferLegs()` tracks per-leg `netCents` (so Bókun transfer sync records `CAD 0.00 paid` for 100%-discounted transfers), and emails/PDFs/admin show the discounted total. Code: `promoAppliesToTransfer()` in `backend/src/modules/pricing/promo-codes.ts`, `transferPromoDiscount()` in `backend/src/modules/pricing/booking-pricing.ts`, used in `booking.repository.ts`.

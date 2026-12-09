@@ -1,9 +1,9 @@
 "use client";
 
-// Staff promo codes (/admin/promo-codes). A code takes a percent or a CAD amount off the tour fare
-// (never off the airport transfer), optionally only between two days (Mountain Time) and only a
-// number of times. Uses count live bookings: an unpaid booking that expires, or a cancelled one,
-// gives its use back. Admins add, edit, turn off and delete codes (the server checks the role).
+// Staff promo codes (/admin/promo-codes). A code takes a percent or a CAD amount off tours,
+// airport transfers, or both, optionally only between two days (Mountain Time) and up to a use limit.
+// Uses count live bookings: an unpaid booking that expires, or a cancelled one, gives its use back.
+// Admins add, edit, turn off and delete codes (the server checks the role).
 
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Dropdown } from "@/components/forms/Dropdown";
@@ -30,7 +30,7 @@ interface Promo {
   state: State;
 }
 
-type Scope = "SHARED" | "PRIVATE" | "SHUTTLE";
+type Scope = "SHARED" | "PRIVATE" | "SHUTTLE" | "AIRPORT_TRANSFER";
 interface PartnerOption {
   id: string;
   name: string;
@@ -40,6 +40,7 @@ const SCOPES: { value: Scope; label: string }[] = [
   { value: "SHARED", label: "Shared tours" },
   { value: "PRIVATE", label: "Private tours" },
   { value: "SHUTTLE", label: "Shuttles" },
+  { value: "AIRPORT_TRANSFER", label: "Airport transfers" },
 ];
 
 interface SettingCode {
@@ -111,7 +112,7 @@ export function PromoCodesPanel({ notify, role }: { notify: (m: string) => void;
       <Panel
         id="promo-codes"
         title="Promo codes"
-        description="Only the Vista Chase team creates codes (partners can't). Give a code to a partner and every booking made with it is credited to that partner; they see it in their portal under Coupons. Guests type the code at checkout and press Apply. It takes the discount off the tour price (not off the airport transfer). Codes are not case-sensitive. A use is counted when a booking is made with the code; unpaid bookings that expire and cancelled bookings give their use back."
+        description="Only the Vista Chase team creates codes (partners can't). Give a code to a partner and every booking made with it is credited to that partner; they see it in their portal under Coupons. Guests type the code at checkout and press Apply. Codes can target shared tours, private tours, shuttles, airport transfers only, or combinations. Codes are not case-sensitive. A use is counted when a booking is made with the code; unpaid bookings that expire and cancelled bookings give their use back."
         actions={
           canManage && (
             <button type="button" className={adding ? quietBtn : primaryBtn} aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
@@ -290,7 +291,7 @@ function PromoForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (appliesTo.length === 0) return setError("Choose where the code applies: shared tours, private tours or shuttles.");
+    if (appliesTo.length === 0) return setError("Choose where the code applies: shared tours, private tours, shuttles or airport transfers.");
     setBusy(true);
     const message = await onSave({
       appliesTo,

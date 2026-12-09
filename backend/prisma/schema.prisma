@@ -600,7 +600,7 @@ model PromoCode {
   expiresAt      DateTime?
   maxUses        Int?
   note           String     @default("")
-  /// Where it can be used: "SHARED", "PRIVATE", "SHUTTLE" (tour categories). Empty = everywhere (codes made before 2026-11-22).
+  /// Where it can be used: "SHARED", "PRIVATE", "SHUTTLE", "AIRPORT_TRANSFER". Empty = everywhere (codes made before 2026-11-22).
   appliesTo      String[]   @default([])
   /// A partner's own coupon (made in their affiliate account): bookings with it credit this partner.
   affiliateId    String?

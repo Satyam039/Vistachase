@@ -18,7 +18,7 @@ export interface PromoInput {
   endsOn?: string | null;
   maxUses?: number | null;
   note?: string;
-  /** Where it can be used: any of SHARED, PRIVATE, SHUTTLE (at least one). */
+  /** Where it can be used: any of SHARED, PRIVATE, SHUTTLE, AIRPORT_TRANSFER (at least one). */
   appliesTo?: PromoScope[];
   /** Staff only: the partner this coupon belongs to (bookings with it credit them); null = none. */
   affiliateId?: string | null;

@@ -17,4 +17,9 @@ export function parseOr400<T extends z.ZodTypeAny>(schema: T, input: unknown, re
 }
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
-export const referenceSchema = z.string().trim().regex(/^VC-[A-Z0-9-]{4,24}$/i, "Not a booking reference").max(32);
+export const referenceSchema = z
+  .string()
+  .trim()
+  .regex(/^VC-[A-Z0-9-]{4,24}$/i, "Not a booking reference")
+  .max(32)
+  .transform((v) => v.toUpperCase());

@@ -490,7 +490,7 @@ export async function queueBokunNoteUpdate(bookingId: string) {
       await prisma.bookingSyncTask.update({ where: { id: waiting.id }, data: { nextAttemptAt: new Date() } });
     } else {
       await prisma.bookingSyncTask.create({
-        data: { bookingId, provider: PROVIDER, operation: NOTE, idempotencyKey: `${PROVIDER}:${bookingId}:${NOTE}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}` },
+        data: { bookingId, provider: PROVIDER, operation: NOTE, nextAttemptAt: new Date(), idempotencyKey: `${PROVIDER}:${bookingId}:${NOTE}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}` },
       });
     }
     runSoon();
@@ -712,11 +712,12 @@ const TRANSFER_FLAG = "Bókun airport transfer:";
 const LEG_SUFFIX: Record<TransferLeg["leg"], string> = { ARRIVAL: "ARR", DEPARTURE: "DEP" };
 const transferKey = (bookingId: string, operation: string, leg: TransferLeg["leg"]) => `${PROVIDER}:${bookingId}:${operation}:${leg}`;
 
-/** The part of what the guest paid that belongs to one transfer leg (a deposit pays the same share of each). */
+/** The part of what the guest paid that belongs to one transfer leg (net of any transfer promo discount). */
 function legPaidCents(booking: { totalAmount: number; payments: { status: string; amount: number }[] }, leg: TransferLeg) {
-  if (!leg.unitCents || booking.totalAmount <= 0) return 0;
+  const legTotal = leg.netCents ?? leg.unitCents;
+  if (!legTotal || legTotal <= 0 || booking.totalAmount <= 0) return 0;
   const paid = booking.payments.filter((p) => p.status === "SUCCEEDED").reduce((n, p) => n + p.amount, 0);
-  return Math.round((paid * Math.min(leg.unitCents, booking.totalAmount)) / booking.totalAmount);
+  return Math.round((paid * Math.min(legTotal, booking.totalAmount)) / booking.totalAmount);
 }
 
 async function queueTransferSync(tx: Tx, bookingId: string, to: BookingStatus, priceSnapshot: unknown) {
@@ -787,7 +788,10 @@ async function runCreateTransfer(client: BokunApi, task: BookingSyncTask, now: D
           customerPhone: booking.customerPhone,
           country: knownCountry((booking.priceSnapshot as { customerCountry?: unknown } | null)?.customerCountry) ?? countryFromPhone(booking.customerPhone) ?? undefined,
           pickup: leg.from,
-          specialRequests: `${leg.description} Tour booking ${booking.bookingReference}.`,
+          specialRequests:
+            leg.netCents === 0 && (leg.unitCents ?? 0) > 0
+              ? `${leg.description} Tour booking ${booking.bookingReference}. Airport transfer 100% promo discount applied (CAD 0.00 paid).`
+              : `${leg.description} Tour booking ${booking.bookingReference}.`,
         },
         async () => {
           submitting = true;
@@ -803,7 +807,7 @@ async function runCreateTransfer(client: BokunApi, task: BookingSyncTask, now: D
       code,
       reference,
       { amount: legPaidCents(booking, leg) / 100, currency: booking.currency, transactionId: paid.find((p) => p.transactionId)?.transactionId ?? undefined },
-      { testAccount: bokunIsTestAccount(), bookingTotal: (leg.unitCents ?? 0) / 100 },
+      { testAccount: bokunIsTestAccount(), bookingTotal: (leg.netCents ?? leg.unitCents ?? 0) / 100 },
     );
     await prisma.bookingSyncTask.update({ where: { id: task.id }, data: { payload: { ...payload, stage: "confirmed" } } });
     await resolveFlags(booking.id, TRANSFER_FLAG);
