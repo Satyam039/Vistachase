@@ -29,8 +29,11 @@ describe("WhatsApp T-60 Dispatch & Idempotency", () => {
   });
 
   it("enforces strict database idempotency preventing duplicate T-60 guest alerts", async () => {
-    const booking = await prisma.booking.findFirst();
-    expect(booking).toBeDefined();
+    // Only a confirmed booking can get an alert. An unfiltered findFirst()
+    // took whatever row came first, which other test files' cancelled or
+    // unpaid bookings made order-dependent (red on PR #228, green on main).
+    const booking = await prisma.booking.findFirst({ where: { status: "CONFIRMED" }, orderBy: { createdAt: "asc" } });
+    expect(booking).toBeTruthy();
 
     // 1. First dispatch
     const firstDispatch = await dispatchShuttleTrackingAlert(booking!.id);

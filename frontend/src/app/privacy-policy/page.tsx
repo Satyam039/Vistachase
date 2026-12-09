@@ -67,6 +67,26 @@ const SECTIONS: LegalSection[] = [
     ],
   },
   {
+    // 2026-12-09: added for the live "where is my van" link and the in-vehicle
+    // cameras (Mornby operations app). Owner to confirm the wording.
+    title: "On your tour: vehicle location and in-vehicle cameras",
+    blocks: [
+      { sub: "Vehicle location" },
+      "While a tour is running, our vehicles share their live GPS location with our operations team so we can plan pickups, keep tours on time, and respond quickly if something goes wrong. We may send you a private link that shows where your vehicle is, from about an hour before your pickup until you are picked up. The link shows the vehicle's location only, not anyone's personal details, and it stops working shortly after your tour. We record the vehicle's location, not yours.",
+      { sub: "In-vehicle cameras" },
+      "For the safety of guests, guides and other road users, our vehicles may record video from a forward-facing road camera and an interior camera. Interior video is recorded without sound. Recordings are used to investigate accidents, incidents, complaints and safety concerns, and for driver safety review. They are not used for marketing.",
+      {
+        list: [
+          "Access: only authorized Vista Chase staff can view recordings.",
+          "Storage: recordings are stored securely with our cloud storage provider and on our own secured storage.",
+          "Retention: recordings are deleted from cloud storage after 14 days and kept on our own storage only as long as needed for the purposes above, unless a recording is needed for an insurance claim, a legal matter, or by law.",
+          "Sharing: we share a recording only with insurers, legal advisers or authorities when an incident requires it or the law requires it.",
+        ],
+      },
+      "A notice in each vehicle tells you when cameras are in use. You may ask to see a recording of yourself, or ask questions about it, at support@vistachase.com.",
+    ],
+  },
+  {
     title: "Sharing of information",
     blocks: [
       "Your information is shared only when necessary to provide services or comply with the law. We may share your information with:",
