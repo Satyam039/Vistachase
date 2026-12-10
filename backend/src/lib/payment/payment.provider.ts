@@ -39,6 +39,8 @@ export interface IPaymentProvider {
   refundPayment(transactionId: string, amount?: number, metadata?: Record<string, string>): Promise<{ success: boolean; refundId: string }>;
   /** Looks up an intent this provider created, so a retried checkout can resume the same payment. */
   retrievePaymentIntent?(intentId: string): Promise<PaymentIntentResponse | null>;
+  /** The card a payment was made with ("visa", "3436"), for the receipt page of the ticket PDF. */
+  paymentCard?(transactionId: string): Promise<{ brand: string; last4: string } | null>;
 }
 
 class MockPaymentProvider implements IPaymentProvider {
@@ -108,6 +110,15 @@ class StripePaymentProvider implements IPaymentProvider {
       amountReceived: intent.amount_received,
       metadata: intent.metadata ?? {},
     };
+  }
+
+  async paymentCard(transactionId: string): Promise<{ brand: string; last4: string } | null> {
+    const id = stripeId(transactionId);
+    if (!id.startsWith("pi_")) return null;
+    const intent = await this.stripe.paymentIntents.retrieve(id, { expand: ["latest_charge"] });
+    const charge = intent.latest_charge;
+    const card = charge && typeof charge !== "string" ? charge.payment_method_details?.card : null;
+    return card?.last4 ? { brand: card.brand ?? "card", last4: card.last4 } : null;
   }
 
   async refundPayment(transactionId: string, amount?: number, metadata?: Record<string, string>): Promise<{ success: boolean; refundId: string }> {
