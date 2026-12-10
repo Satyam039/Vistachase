@@ -150,8 +150,8 @@ const TOPICS: Topic[] = [
     patterns: [[/\b(tickets?|gondola|cruise|skywalk|ice explorer|glacier adventure|attractions?)\b/, 2]],
     answer: () =>
       activityTicketsVisible()
-        ? "The summer Columbia Icefield Adventure (June 1 to October 10) includes the Ice Explorer and Skywalk. Other attraction tickets, like the Banff Gondola and lake cruises, are booked on the operator's site from /banff-activity-tickets."
-        : `The summer Columbia Icefield Adventure (June 1 to October 10) includes the Ice Explorer and Skywalk, and on private tours you can add activities at checkout. We don't sell separate attraction tickets (gondola, cruises) on the website at the moment. For help, ${CONTACT}.`,
+        ? "The summer Columbia Icefield Adventure (shared tour, May 15 to October 10) includes the Ice Explorer and Skywalk. Other attraction tickets, like the Banff Gondola and lake cruises, are booked on the operator's site from /banff-activity-tickets."
+        : `The summer Columbia Icefield Adventure (shared tour, May 15 to October 10) includes the Ice Explorer and Skywalk, and on private tours you can add activities at checkout. We don't sell separate attraction tickets (gondola, cruises) on the website at the moment. For help, ${CONTACT}.`,
   },
   {
     id: "payment",

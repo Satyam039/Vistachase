@@ -27,7 +27,7 @@ const SHARED_TWO_DAY: PrivateTourOption = {
   suggestedStay: "",
   pickup: "Hotel pickup in Banff & Canmore",
   group: "Small group",
-  activities: "Columbia Icefield tickets included June 1–October 10",
+  activities: "Columbia Icefield tickets included May 15–October 10",
   airportTransfers: "",
   accommodation: "Not included",
   savings: TWO_DAY_PACKAGE.saving,

@@ -27,7 +27,7 @@ export const TWO_DAY_ROCKIES_EXPLORER_FAQS: FaqItem[] = [
 • Youth/child (6–15): $450 summer package / $396 winter package
 • Infant (0–5): $306 summer package / $306 winter package
 
-Summer pricing applies when your Columbia Icefield Adventure date falls between June 1 and October 10. Winter pricing applies from October 11 to May 31.`,
+Summer pricing applies when your Columbia Icefield Adventure date falls between May 15 and October 10. Winter pricing applies from October 11 to May 14.`,
     topic: "Pricing & payment",
   },
   {
@@ -37,12 +37,12 @@ Summer pricing applies when your Columbia Icefield Adventure date falls between 
   },
   {
     q: "What is included, and what costs extra?",
-    a: "Both days include a driver-guide, transportation, pickup and drop-off in Banff or Canmore, park admission, drinking water, taxes and mandatory fees.\n\nSeasonal Moraine Lake transportation is included on the Banff & Yoho tour. Ice Explorer and Skywalk tickets are included on the Icefields day from June 1 to October 10. Winter ice cleats are provided wherever required.\n\nMeals, accommodation, optional gratuities and personal expenses are extra.",
+    a: "Both days include a driver-guide, transportation, pickup and drop-off in Banff or Canmore, park admission, drinking water, taxes and mandatory fees.\n\nSeasonal Moraine Lake transportation is included on the Banff & Yoho tour. Ice Explorer and Skywalk tickets are included on the Icefields day from May 15 to October 10. Winter ice cleats are provided wherever required.\n\nMeals, accommodation, optional gratuities and personal expenses are extra.",
     topic: "Inclusions",
   },
   {
     q: "Are Ice Explorer and Skywalk tickets included and arranged for us?",
-    a: "Yes, when your Columbia Icefield Adventure takes place from June 1 to October 10. Our team arranges both tickets and activity times, so you do not need to book them separately. These activities are replaced by the Abraham Lake visit on the winter itinerary.",
+    a: "Yes, when your Columbia Icefield Adventure takes place from May 15 to October 10. Our team arranges both tickets and activity times, so you do not need to book them separately. These activities are replaced by the Abraham Lake visit on the winter itinerary.",
     topic: "Inclusions",
   },
   {

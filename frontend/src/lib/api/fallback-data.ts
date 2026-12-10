@@ -274,7 +274,7 @@ export const FALLBACK_TOURS: TourWithAvailability[] = ([
       "Travel along what National Geographic rates among the most scenic drives on earth. Experience dramatic glacial valleys, thundering waterfalls, and visit the Columbia Icefield with small-group intimacy.",
     inclusions: [
       "Park admission",
-      "Ice Explorer and Skywalk tickets (June 1 to October 10)",
+      "Ice Explorer and Skywalk tickets (May 15 to October 10)",
       "Air-conditioned vehicle",
       "Bottled water",
       "Doorstep pickup in Banff & Canmore",

@@ -790,7 +790,7 @@ export async function runConciergeAgent(
     { type: "text", text: `${masterKb}\n\n${TICKETS_LINE()}`, cache_control: { type: "ephemeral" } },
     {
       type: "text",
-      text: `CURRENT LIVE MOUNTAIN TIME (Banff, Canmore, Lake Louise):\n- Today's Date: ${todayStr} (${dateIso})\n- Current Time: ${timeStr} Mountain Time\n- Season: ${dateIso.slice(5) >= "06-01" && dateIso.slice(5) <= "10-10" ? "Summer (June 1 to October 10): summer prices and itineraries" : "Winter (October 11 to May 31): winter prices; Moraine Lake Road closed; no Ice Explorer or Skywalk"}`,
+      text: `CURRENT LIVE MOUNTAIN TIME (Banff, Canmore, Lake Louise):\n- Today's Date: ${todayStr} (${dateIso})\n- Current Time: ${timeStr} Mountain Time\n- Season: ${dateIso.slice(5) >= "06-01" && dateIso.slice(5) <= "10-10" ? "Summer (June 1 to October 10): summer prices and itineraries" : "Winter (October 11 to May 31): winter prices; Moraine Lake Road closed; no Ice Explorer or Skywalk"}${dateIso.slice(5) >= "05-15" && dateIso.slice(5) < "06-01" ? " (exception: the shared Columbia Icefield Adventure is already on its summer option, May 15 to October 10, with summer prices and Ice Explorer + Skywalk)" : ""}`,
     },
     ...(ctx.isStaff ? [{ type: "text" as const, text: `The user is signed in as staff (${ctx.role}). Staff tools are available.` }] : []),
     ...(personaContext ? [{ type: "text" as const, text: personaContext }] : []),

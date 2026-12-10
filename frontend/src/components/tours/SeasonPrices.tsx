@@ -5,7 +5,7 @@
 import Link from "next/link";
 import type { DepartureAvailability } from "@/lib/api/types";
 import { money } from "@/lib/pricing";
-import { inSummerSeason } from "@/lib/itineraries";
+import { inSummerSeason, seasonLabels } from "@/lib/itineraries";
 import { TWO_DAY_PACKAGE } from "@/lib/sharedTours";
 
 interface Fares {
@@ -32,17 +32,21 @@ export function SeasonPrices({
   isVehicle = false,
   perVehicle = false,
   unitLabel = "per van",
+  slug,
 }: {
   departures: DepartureAvailability[];
+  /** The tour, for its own season dates (shared Columbia Icefield: summer from May 15). */
+  slug?: string;
   currency: string;
   isVehicle?: boolean;
   perVehicle?: boolean;
   unitLabel?: string;
 }) {
   const vehicle = isVehicle || perVehicle;
+  const dates = seasonLabels(slug, { sep: " – " });
   const seasons = [
-    { label: "Summer", dates: "June 1 – October 10", fares: faresFor(departures.filter((d) => inSummerSeason(d.date))) },
-    { label: "Winter", dates: "October 11 – May 31", fares: faresFor(departures.filter((d) => !inSummerSeason(d.date))) },
+    { label: "Summer", dates: dates.summer, fares: faresFor(departures.filter((d) => inSummerSeason(d.date, slug))) },
+    { label: "Winter", dates: dates.winter, fares: faresFor(departures.filter((d) => !inSummerSeason(d.date, slug))) },
   ].filter((s): s is typeof s & { fares: Fares } => s.fares != null);
   if (seasons.length === 0) return null;
   return (

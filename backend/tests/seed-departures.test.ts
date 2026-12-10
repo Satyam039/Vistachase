@@ -2,7 +2,7 @@
 // Private tours take their summer price from June 1 to October 10.
 
 import { describe, it, expect } from "vitest";
-import { DEFAULT_SCHEDULES, WINTER_MONTHS, daysToSeasonEnd, fareFor, isSummerSeason, winterRealignment } from "../scripts/seed-departures";
+import { DEFAULT_SCHEDULES, WINTER_MONTHS, daysToSeasonEnd, fareFor, isSummerSeason, seasonFareFix, winterRealignment } from "../scripts/seed-departures";
 
 describe("daysToSeasonEnd", () => {
   it("counts to Sep 30 of this year while the season hasn't ended", () => {
@@ -22,6 +22,32 @@ describe("isSummerSeason", () => {
     expect(isSummerSeason("2027-10-10")).toBe(true);
     expect(isSummerSeason("2027-10-11")).toBe(false);
     expect(isSummerSeason("2027-01-15")).toBe(false);
+  });
+
+  it("starts the shared Columbia Icefield Adventure's summer on May 15 (owner, 2026-12-10)", () => {
+    expect(isSummerSeason("2027-05-14", "shared-tours-icefields-jasper")).toBe(false);
+    expect(isSummerSeason("2027-05-15", "shared-tours-icefields-jasper")).toBe(true);
+    expect(isSummerSeason("2027-10-10", "shared-tours-icefields-jasper")).toBe(true);
+    expect(isSummerSeason("2027-10-11", "shared-tours-icefields-jasper")).toBe(false);
+    // Only that tour: the private Icefield tour keeps June 1.
+    expect(isSummerSeason("2027-05-20", "icefields-jasper-private-tour")).toBe(false);
+  });
+});
+
+describe("seasonFareFix (shared Icefield summer from May 15)", () => {
+  const icefield = DEFAULT_SCHEDULES.find((s) => s.slug === "shared-tours-icefields-jasper")!;
+  const winter = { price: 22000, childPrice: 22000, infantPrice: 17000 };
+  const summer = { price: 32000, childPrice: 28000, infantPrice: 17000 };
+
+  it("moves an unbooked May 15-31 date seeded at the winter fare to the summer fare", () => {
+    expect(fareFor(icefield, "08:00", "2027-05-20")).toEqual(summer);
+    expect(seasonFareFix(icefield, { date: "2027-05-20", departureTime: "08:00", ...winter })).toEqual(summer);
+  });
+
+  it("leaves right fares and hand-set fares alone", () => {
+    expect(seasonFareFix(icefield, { date: "2027-05-20", departureTime: "08:00", ...summer })).toBeNull();
+    expect(seasonFareFix(icefield, { date: "2027-05-14", departureTime: "08:00", ...winter })).toBeNull();
+    expect(seasonFareFix(icefield, { date: "2027-05-20", departureTime: "08:00", price: 25000, childPrice: 25000, infantPrice: 17000 })).toBeNull();
   });
 });
 

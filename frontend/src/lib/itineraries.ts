@@ -14,7 +14,7 @@
 export const GUIDE_CALL = "Your guide contacts you the evening before, between 6 and 9 PM, to confirm your exact pickup time.";
 /** Booking terms the Columbia Icefield Adventure page lists (owner, 2026-11-23); page only, not in booking PDFs. */
 export const ICEFIELD_PAGE_TERMS = [
-  "Two seasonal itineraries: From June 1 to October 10 the tour includes the Ice Explorer and Skywalk at the Columbia Icefield. From October 11 to May 31 it visits Abraham Lake instead; the glacier activities are not part of the winter tour.",
+  "Two seasonal itineraries: From May 15 to October 10 the tour includes the Ice Explorer and Skywalk at the Columbia Icefield. From October 11 to May 14 it visits Abraham Lake instead; the glacier activities are not part of the winter tour.",
   "Group size: A maximum of 12 guests per departure.",
   "What to wear in winter: Suitable winter footwear and warm clothing; ice cleats are provided wherever required.",
   "Minimum numbers: Each departure needs at least four passengers. If your departure doesn't reach four, we let you know at least one week before and offer alternatives or a full refund.",
@@ -62,10 +62,49 @@ export interface TourItinerary {
   winter?: { stops: ItineraryStop[]; steps: ItineraryStep[]; notes: string[] };
 }
 
-/** June 1 to October 10, for a YYYY-MM-DD date: Moraine Lake and the Icefield activities. */
-export function inSummerSeason(date: string): boolean {
+/** First summer day (MM-DD) of the website's two seasons; the summer runs to October 10. */
+export const SUMMER_START = "06-01";
+export const SUMMER_END = "10-10";
+
+/**
+ * Tours whose summer starts earlier than June 1 (owner, 2026-12-10: the shared Columbia Icefield
+ * Adventure's summer option, with the Ice Explorer and Skywalk and the summer price, runs from
+ * May 15). Mirror of this rule everywhere a date is put in a season for that tour: seed prices,
+ * Bókun rate, booking PDF / email itinerary, concierge.
+ */
+export const SUMMER_START_BY_SLUG: Record<string, string> = {
+  "shared-tours-icefields-jasper": "05-15",
+};
+
+/** MM-DD the tour's summer starts (June 1 unless SUMMER_START_BY_SLUG says otherwise). */
+export function summerStartFor(slug?: string | null): string {
+  return (slug && SUMMER_START_BY_SLUG[slug]) || SUMMER_START;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const mdLabel = (md: string, short = false) => `${(short ? SHORT_MONTHS : MONTHS)[Number(md.slice(0, 2)) - 1]} ${Number(md.slice(3, 5))}`;
+
+/** The tour's seasons in words: { summer: "May 15 to October 10", winter: "October 11 to May 14" }. */
+export function seasonLabels(slug?: string | null, opts: { short?: boolean; sep?: string } = {}) {
+  const sep = opts.sep ?? " to ";
+  const start = summerStartFor(slug);
+  const [m, d] = start.split("-").map(Number);
+  const dayBefore = new Date(Date.UTC(2027, m - 1, d - 1));
+  const winterEnd = `${String(dayBefore.getUTCMonth() + 1).padStart(2, "0")}-${String(dayBefore.getUTCDate()).padStart(2, "0")}`;
+  return {
+    summer: `${mdLabel(start, opts.short)}${sep}${mdLabel(SUMMER_END, opts.short)}`,
+    winter: `${mdLabel("10-11", opts.short)}${sep}${mdLabel(winterEnd, opts.short)}`,
+  };
+}
+
+/**
+ * Summer for a YYYY-MM-DD date: June 1 to October 10 (Moraine Lake and the Icefield activities),
+ * or from the tour's own earlier start when `slug` has one (SUMMER_START_BY_SLUG).
+ */
+export function inSummerSeason(date: string, slug?: string | null): boolean {
   const md = date.slice(5, 10);
-  return md >= "06-01" && md <= "10-10";
+  return md >= summerStartFor(slug) && md <= SUMMER_END;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -103,8 +142,8 @@ const VC_DAY_BEFORE_CALL = "Vista Chase contacts you the day before your tour to
 // itinerary (the page also explains the waterfall replacement route and Pursuit ticket refunds).
 const ICEFIELD_SUMMER_STOPS: ItineraryStop[] = [
   ...ICEFIELD_STOPS.slice(0, 4),
-  { name: "Columbia Icefield Ice Explorer", text: "Ride a specially designed vehicle onto the Athabasca Glacier. Included from June 1 to October 10; our team arranges your tickets and activity times.", summerOnly: true },
-  { name: "Columbia Icefield Skywalk", text: "Dramatic views over the Sunwapta Valley from a glass-floored walkway. Included from June 1 to October 10. Allow about 2½ hours for both activities combined.", summerOnly: true },
+  { name: "Columbia Icefield Ice Explorer", text: "Ride a specially designed vehicle onto the Athabasca Glacier. Included from May 15 to October 10; our team arranges your tickets and activity times.", summerOnly: true },
+  { name: "Columbia Icefield Skywalk", text: "Dramatic views over the Sunwapta Valley from a glass-floored walkway. Included from May 15 to October 10. Allow about 2½ hours for both activities combined.", summerOnly: true },
   { name: "Lunch at the Columbia Icefield Centre", text: "A one-hour lunch break, separate from the activities. Buy lunch at the Centre or bring a packed lunch (lunch not included).", summerOnly: true },
 ];
 
@@ -178,7 +217,7 @@ export const TOUR_ITINERARIES: Record<string, TourItinerary> = {
     steps: [
       { time: "7:30 – 8:00 AM", text: `Pickup in Canmore from about 7:30 AM and in Banff from about 8:00 AM. ${VC_DAY_BEFORE_CALL}` },
       { time: "Morning", text: ICEFIELD_MORNING },
-      { time: "Midday", text: "Columbia Icefield: the Ice Explorer onto the Athabasca Glacier and the Skywalk (June 1 to October 10; about 2½ hours for both, at times our team arranges), plus a one-hour lunch break at the Columbia Icefield Centre (lunch not included)." },
+      { time: "Midday", text: "Columbia Icefield: the Ice Explorer onto the Athabasca Glacier and the Skywalk (May 15 to October 10; about 2½ hours for both, at times our team arranges), plus a one-hour lunch break at the Columbia Icefield Centre (lunch not included)." },
       { time: "Afternoon", text: "Scenic drive back along the Icefields Parkway." },
       { time: "Evening", text: "Back in Banff and Canmore. Traffic, weather and road conditions can affect return times." },
     ],
@@ -204,7 +243,7 @@ export const TOUR_ITINERARIES: Record<string, TourItinerary> = {
         { time: "Evening", text: "Back in Banff and Canmore. Traffic, weather and road conditions can affect return times." },
       ],
       notes: [
-        "Winter itinerary (October 11 to May 31): Abraham Lake replaces the Columbia Icefield Centre experience. The Ice Explorer and Skywalk are not part of the winter tour.",
+        "Winter itinerary (October 11 to May 14): Abraham Lake replaces the Columbia Icefield Centre experience. The Ice Explorer and Skywalk are not part of the winter tour.",
         "Ice cleats are provided wherever required. Your guide decides whether conditions are suitable for walking onto the ice.",
       ],
     },

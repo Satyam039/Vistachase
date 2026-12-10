@@ -96,12 +96,12 @@ const ICEFIELD_FAQS: TourFaq[] = [
   {
     question: "What is included in the tour price?",
     answer:
-      "Your tour includes a driver-guide, transportation, pickup and drop-off in Banff or Canmore, park admission, drinking water, taxes and mandatory fees. From June 1 to October 10, Ice Explorer and Skywalk tickets are included. From October 11 to May 31, the tour visits Abraham Lake instead, with ice cleats provided wherever required. Meals, optional gratuities and personal expenses are extra.",
+      "Your tour includes a driver-guide, transportation, pickup and drop-off in Banff or Canmore, park admission, drinking water, taxes and mandatory fees. From May 15 to October 10, Ice Explorer and Skywalk tickets are included. From October 11 to May 14, the tour visits Abraham Lake instead, with ice cleats provided wherever required. Meals, optional gratuities and personal expenses are extra.",
   },
   {
     question: "Are Ice Explorer and Skywalk tickets included?",
     answer:
-      "Yes, both are included on departures from June 1 to October 10. Our team arranges your tickets and activity times, so you do not need to book them separately. Allow approximately 2½ hours for both activities combined, plus a separate one-hour lunch break at Columbia Icefield Centre.",
+      "Yes, both are included on departures from May 15 to October 10. Our team arranges your tickets and activity times, so you do not need to book them separately. Allow approximately 2½ hours for both activities combined, plus a separate one-hour lunch break at Columbia Icefield Centre.",
   },
   {
     question: "How long is the Columbia Icefield Adventure?",
@@ -111,7 +111,7 @@ const ICEFIELD_FAQS: TourFaq[] = [
   {
     question: "What happens in winter when the Icefields attractions are closed?",
     answer:
-      "From October 11 to May 31, Abraham Lake replaces the Columbia Icefield Centre experience. Bow Lake, Crowfoot Glacier Lookout, Peyto Lake and Waterfowl Lakes remain on the itinerary. Ice Explorer and Skywalk are not part of the winter tour.",
+      "From October 11 to May 14, Abraham Lake replaces the Columbia Icefield Centre experience. Bow Lake, Crowfoot Glacier Lookout, Peyto Lake and Waterfowl Lakes remain on the itinerary. Ice Explorer and Skywalk are not part of the winter tour.",
   },
   {
     question: "Do I need to bring food?",
@@ -220,8 +220,8 @@ const CONTENT: Record<string, DocContent> = {
       "Pickup and drop-off in Banff and Canmore",
       "Park admission",
       "Drinking water",
-      "Ice Explorer and Skywalk tickets (June 1 to October 10): our team arranges your tickets and activity times",
-      "Ice cleats wherever required (October 11 to May 31)",
+      "Ice Explorer and Skywalk tickets (May 15 to October 10): our team arranges your tickets and activity times",
+      "Ice cleats wherever required (October 11 to May 14)",
       "Taxes and mandatory fees",
     ],
     exclusions: ["Meals (summer lunch break at the Columbia Icefield Centre; packed lunch in winter)", "Optional gratuities", "Personal expenses"],
@@ -235,9 +235,9 @@ const CONTENT: Record<string, DocContent> = {
     steps: TOUR_ITINERARIES[ICEFIELD.slug].steps,
     // Summer and winter itineraries, labelled (page change 2).
     itinerary: [
-      { heading: "Summer: June 1 – October 10", body: ["Includes the Ice Explorer and Skywalk at the Columbia Icefield, with a separate one-hour lunch break at the Columbia Icefield Centre. The tour turns back at the Columbia Icefield and does not visit Jasper town."], stops: TOUR_ITINERARIES[ICEFIELD.slug].stops },
+      { heading: "Summer: May 15 – October 10", body: ["Includes the Ice Explorer and Skywalk at the Columbia Icefield, with a separate one-hour lunch break at the Columbia Icefield Centre. The tour turns back at the Columbia Icefield and does not visit Jasper town."], stops: TOUR_ITINERARIES[ICEFIELD.slug].stops },
       {
-        heading: "Winter: October 11 – May 31",
+        heading: "Winter: October 11 – May 14",
         body: [
           "Abraham Lake replaces the Columbia Icefield Centre experience; the Ice Explorer and Skywalk are not part of the winter tour. Bring a packed lunch, or ask for a quick morning stop in Lake Louise Village to buy food. There is no scheduled restaurant lunch stop; you can eat at Abraham Lake, and eating inside the vehicle is permitted on this winter tour.",
         ],
@@ -268,7 +268,7 @@ const CONTENT: Record<string, DocContent> = {
       // Banff & Canmore only, like the pickup section (owner's AI training doc, 2026-11-11, flagged the
       // Lake Louise mismatch). Shared tours never pick up in Lake Louise (owner PDF, 2026-11-14).
       { label: "Hotel pickups", value: "Canmore & Banff" },
-      { label: "Tickets included", value: "Ice Explorer & Skywalk (June 1 – October 10)" },
+      { label: "Tickets included", value: "Ice Explorer & Skywalk (May 15 – October 10)" },
     ],
     pickup: TOUR_ITINERARIES[ICEFIELD.slug].pickup,
     faqs: [],

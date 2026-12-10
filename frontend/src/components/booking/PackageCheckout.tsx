@@ -52,6 +52,7 @@ import { balanceDueDate, DEPOSIT_PERCENT, depositAvailable, depositFor, formatCa
 import { trackAdsPurchase } from "@/lib/googleAds";
 import { CheckoutLinksInNewTab } from "@/components/booking/CheckoutLinksInNewTab";
 import { packageDisplayName } from "@/lib/tourNames";
+import { inSummerSeason, seasonLabels } from "@/lib/itineraries";
 
 export interface PackageDeparture {
   id: string;
@@ -107,6 +108,9 @@ const OUTSIDE_BANFF_CANMORE = /\b(lake\s*louise|calgary|jasper|golden|field|reve
 
 const SHARED_MAX_GUESTS = 12;
 
+/** The shared Columbia Icefield Adventure: its summer (price, Ice Explorer + Skywalk) starts May 15 (owner, 2026-12-10). */
+const SHARED_ICEFIELD_SLUG = "shared-tours-icefields-jasper";
+
 /** June 1 to October 10 (the summer season of the prices and discounts). */
 const inSummer = (date: string) => {
   const md = date.slice(5, 10);
@@ -153,7 +157,7 @@ function dayCents(d: PackageDeparture | undefined, adults: number, children: num
   let childPrice = d.childPrice ?? d.price;
   let infantPrice = d.infantPrice != null ? d.infantPrice : 0;
   if (!vehicle && isIcefield) {
-    if (inSummer(d.date)) {
+    if (inSummerSeason(d.date, SHARED_ICEFIELD_SLUG)) {
       adultPrice = 320;
       childPrice = 280;
       infantPrice = 170;
@@ -420,7 +424,7 @@ export function PackageCheckout({
 
   const icefieldsIndex = days.findIndex(isIcefieldsDay);
   const icefieldsChosen = icefieldsIndex >= 0 ? chosen[icefieldsIndex] : null;
-  const showWinterIcefieldsNotice = Boolean(icefieldsChosen && !inSummer(icefieldsChosen.date));
+  const showWinterIcefieldsNotice = Boolean(icefieldsChosen && !inSummerSeason(icefieldsChosen.date, vehicle ? null : SHARED_ICEFIELD_SLUG));
 
   const allPicked = chosen.every(Boolean);
 
@@ -915,7 +919,7 @@ export function PackageCheckout({
                             <span className="block text-obsidian-900">
                               {stop.name}
                               {stop.optional && <span className="ml-1.5 text-xs text-slate-600">(optional, costs extra)</span>}
-                              {stop.summerOnly && !stop.optional && <span className="ml-1.5 text-xs text-slate-600">(June 1 to October 10)</span>}
+                              {stop.summerOnly && !stop.optional && <span className="ml-1.5 text-xs text-slate-600">({seasonLabels(!vehicle && isIcefieldsDay(day) ? SHARED_ICEFIELD_SLUG : null).summer})</span>}
                             </span>
                             <span className="block text-slate-600">{stop.desc}</span>
                           </li>
