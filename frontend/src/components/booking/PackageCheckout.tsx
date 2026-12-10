@@ -272,18 +272,36 @@ export function PackageCheckout({
   const [promoInput, setPromoInput] = useState("");
   const [promoError, setPromoError] = useState("");
   const [applyingPromo, setApplyingPromo] = useState(false);
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; percent: number; amountOff: number; message: string } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    percent: number;
+    amountOff: number;
+    appliesToTours: boolean;
+    appliesToAirportTransfer: boolean;
+    message: string;
+  } | null>(null);
   const applyPromo = async () => {
     setPromoError("");
     setApplyingPromo(true);
     try {
-      const res = await fetch("/api/pricing/promo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ promoCode: promoInput.trim(), packageSlug }) });
+      const res = await fetch("/api/pricing/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ promoCode: promoInput.trim(), packageSlug, hasAirportTransfer: withAirport }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         setPromoError(data.error || "Invalid promo code");
         setAppliedPromo(null);
       } else {
-        setAppliedPromo({ code: data.promoCode, percent: Number(data.discountPercent) || 0, amountOff: Number(data.amountOff) || 0, message: data.message || `Code ${data.promoCode} applied.` });
+        setAppliedPromo({
+          code: data.promoCode,
+          percent: Number(data.discountPercent) || 0,
+          amountOff: Number(data.amountOff) || 0,
+          appliesToTours: data.appliesToTours !== false,
+          appliesToAirportTransfer: data.appliesToAirportTransfer !== false,
+          message: data.message || `Code ${data.promoCode} applied.`,
+        });
         setPromoInput("");
       }
     } catch {
@@ -439,14 +457,18 @@ export function PackageCheckout({
   const activitiesDollars = chosenActivityList.reduce((n, a) => n + (activityPriceOf(a.id) ?? 0), 0);
   // Each day's promo saving (cents), from the day's package price; never the activities.
   const promoCents = lines.map((l, i) =>
-    !appliedPromo ? 0 : appliedPromo.amountOff > 0 ? (i === 0 ? Math.min(Math.round(appliedPromo.amountOff * 100), l.total) : 0) : Math.round((l.total * appliedPromo.percent) / 100),
+    !appliedPromo || !appliedPromo.appliesToTours
+      ? 0
+      : appliedPromo.amountOff > 0
+        ? i === 0
+          ? Math.min(Math.round(appliedPromo.amountOff * 100), l.total)
+          : 0
+        : Math.round((l.total * appliedPromo.percent) / 100),
   );
-  // The same code on the airport transfer (owner, 2026-11-27), as the server works it out
-  // (booking-pricing.ts transferPromoDiscount): a percent code the same percent, a fixed amount
-  // what's left after Day 1's fare. Never the package's own 10%.
+  // The same code on the airport transfer (owner, 2026-11-27), only when AIRPORT_TRANSFER is in scope.
   const transferCents = transferDollars != null ? Math.round(transferDollars * 100) : 0;
   const transferPromoCents =
-    !appliedPromo || transferCents <= 0
+    !appliedPromo || !appliedPromo.appliesToAirportTransfer || transferCents <= 0
       ? 0
       : appliedPromo.amountOff > 0
         ? Math.max(0, Math.min(Math.round(appliedPromo.amountOff * 100) - (promoCents[0] ?? 0), transferCents))
@@ -454,6 +476,14 @@ export function PackageCheckout({
   const tourPromoSaving = promoCents.reduce((n, c) => n + c, 0);
   const promoSaving = tourPromoSaving + transferPromoCents;
   const total = lines.reduce((n, l) => n + l.total, 0) - promoSaving + transferCents + Math.round(activitiesDollars * 100);
+
+  // If the guest removes the airport transfer (or lowers guests < 2) while a transfer-only code is applied, clear it cleanly.
+  useEffect(() => {
+    if (appliedPromo && !appliedPromo.appliesToTours && appliedPromo.appliesToAirportTransfer && !withAirport) {
+      setAppliedPromo(null);
+      setPromoError("Promo code removed because it applies to airport transfers only.");
+    }
+  }, [appliedPromo, withAirport]);
   // 20% deposit: each day's own deposit (the server rounds per day), when every day is 15+ days away.
   const canDeposit = depositAllowed && allPicked && total > 0 && chosen.every((d) => d && depositAvailable(d.date.slice(0, 10), d.departureTime));
   const plan = canDeposit ? paymentPlan : "FULL";
@@ -643,6 +673,7 @@ export function PackageCheckout({
           promoCode: appliedPromo?.code,
           packageActivities: chosenActivityList.map((a) => ({ id: a.id, ...activityChoice[a.id]! })),
           paymentPlan: plan,
+          ...(compact ? { source: "CONCIERGE" as const } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -916,6 +947,8 @@ export function PackageCheckout({
                       onChange={setAirportTransfer}
                       error={show("airport")}
                       guests={guests}
+                      promoDiscountDollars={transferPromoCents / 100}
+                      promoCode={appliedPromo?.code}
                       {...(banffCanmoreTransferOnly
                         ? { areas: ["BANFF", "CANMORE"] as const, areaNote: "Staying in Lake Louise? Add your transfer request in Special requests or contact our team to confirm it." }
                         : {})}
@@ -1366,7 +1399,15 @@ export function PackageCheckout({
             )
           ) : (
             <Button
-              label={submitting ? "Booking your dates…" : !allPicked ? "Select tour dates to continue" : "Continue to payment"}
+              label={
+                submitting
+                  ? "Booking your dates…"
+                  : !allPicked
+                    ? "Select tour dates to continue"
+                    : total <= 0
+                      ? "Confirm free booking · CAD $0.00"
+                      : "Continue to payment"
+              }
               variant="primary"
               width="100%"
               isDisabled={!allPicked || submitting}

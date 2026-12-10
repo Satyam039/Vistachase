@@ -4,6 +4,10 @@
 
 import { airportTransferSummary } from "@/modules/bookings/airport-transfer";
 import { activitiesSummary } from "@/modules/bookings/package-activities";
+import { resolveShuttlePickupTime } from "@/modules/shuttles/shuttle-timing";
+import { dateOnly, formatTimeOfDay, getMountainTimeInstant, timeOfDay, todayInMountainTime } from "@/lib/utils/time";
+import { generateBookingReport, REPORT_CATEGORIES, REPORT_DATE_FIELDS, REPORT_PERIODS, ReportValidationError } from "@/modules/admin/booking-reports";
+import { buildReportFilename, reportToCsv, reportToXlsx } from "@/modules/admin/booking-report-export";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import prisma from "@/lib/db/prisma";
 import { getAuthenticatedStaff } from "@/lib/auth/admin-guard";
@@ -43,7 +47,6 @@ import { siteUrl } from "@/lib/security/signed-links";
 import { rateLimitMiddleware } from "@/lib/security/rate-limit-middleware";
 import { verifyBookingLink, voucherLink } from "@/lib/security/signed-links";
 import { emailSchema, parseOr400, referenceSchema, z } from "@/lib/security/validate";
-import { dateOnly, getMountainTimeInstant, timeOfDay, todayInMountainTime } from "@/lib/utils/time";
 import net from "node:net";
 import { clientIp, forgetBlocklist, isPrivateAddress } from "@/modules/security/visitor-log";
 
@@ -278,37 +281,136 @@ router.patch("/enquiries/:id", async (req, res, next) => {
 
 // Bookings: search, staff edits (named fields only), resend voucher
 const bookingSelect = {
-  id: true, bookingReference: true, status: true, customerName: true, customerEmail: true, customerPhone: true,
-  totalSeats: true, totalAmount: true, currency: true, pickupTime: true, pickupCustomText: true, specialRequests: true,
-  adminNotes: true, isBoarded: true, createdAt: true, bokunBookingId: true, tourDepartureId: true, priceSnapshot: true,
+  id: true,
+  bookingReference: true,
+  status: true,
+  customerName: true,
+  customerEmail: true,
+  customerPhone: true,
+  adultsCount: true,
+  childrenCount: true,
+  infantsCount: true,
+  totalSeats: true,
+  totalAmount: true,
+  currency: true,
+  pickupStopId: true,
+  pickupStop: { select: { name: true, town: true } },
+  pickupTime: true,
+  pickupCustomText: true,
+  specialRequests: true,
+  adminNotes: true,
+  isBoarded: true,
+  createdAt: true,
+  bokunBookingId: true,
+  tourDepartureId: true,
+  priceSnapshot: true,
   flags: { where: { status: "OPEN" }, select: { id: true, type: true } },
-  tourDeparture: { select: { date: true, departureTime: true, tour: { select: { title: true } }, shuttleRoute: { select: { name: true } } } },
+  tourDeparture: {
+    select: {
+      date: true,
+      departureTime: true,
+      shuttleRouteId: true,
+      tour: { select: { slug: true, title: true, category: true } },
+      shuttleRoute: { select: { name: true } },
+    },
+  },
 } as const;
+
+const bookingsQuerySchema = z.object({
+  view: z.enum(["upcoming", "past", "all"]).default("upcoming"),
+  q: z.string().trim().max(120).optional(),
+  status: z.string().max(24).optional(),
+  from: day.optional(),
+  to: day.optional(),
+  departureId: z.string().max(64).optional(),
+  flagged: z.enum(["true"]).optional(),
+  sort: z.enum(["departure_asc", "departure_desc", "created_desc", "created_asc"]).optional(),
+  page: z.coerce.number().int().min(1).max(500).default(1),
+  limit: z.coerce.number().int().min(1).max(250).default(100),
+});
 
 router.get("/bookings", async (req, res, next) => {
   try {
-    const q = parseOr400(
-      z.object({ q: z.string().trim().max(120).optional(), status: z.string().max(20).optional(), departureId: z.string().max(64).optional(), flagged: z.enum(["true"]).optional() }),
-      req.query,
-      res,
-    );
+    const q = parseOr400(bookingsQuerySchema, req.query, res);
     if (!q) return;
+    const todayStr = todayInMountainTime();
+    const todayDate = dateOnly(todayStr);
+
+    // Upcoming view defaults to CONFIRMED unless the caller explicitly asked for another status or ALL.
+    const effectiveStatus =
+      q.status === "ALL" ? undefined : q.status ? q.status : q.view === "upcoming" ? "CONFIRMED" : undefined;
+
+    const dateFilter: { gte?: Date; lt?: Date; lte?: Date } = {};
+    if (q.view === "upcoming") dateFilter.gte = todayDate;
+    else if (q.view === "past") dateFilter.lt = todayDate;
+    if (q.from) {
+      const fromDate = dateOnly(q.from);
+      if (!dateFilter.gte || fromDate > dateFilter.gte) dateFilter.gte = fromDate;
+    }
+    if (q.to) {
+      dateFilter.lte = dateOnly(q.to);
+    }
+
     const text = q.q;
-    const bookings = await prisma.booking.findMany({
-      where: {
-        ...(q.status ? { status: q.status as never } : {}),
-        ...(q.departureId ? { tourDepartureId: q.departureId } : {}),
-        ...(q.flagged ? { flags: { some: { status: "OPEN" } } } : {}),
-        ...(text
-          ? { OR: [{ bookingReference: { contains: text, mode: "insensitive" } }, { customerEmail: { contains: text, mode: "insensitive" } }, { customerName: { contains: text, mode: "insensitive" } }] }
-          : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      select: bookingSelect,
+    const where = {
+      ...(effectiveStatus ? { status: effectiveStatus as never } : {}),
+      ...(q.departureId ? { tourDepartureId: q.departureId } : {}),
+      ...(q.flagged ? { flags: { some: { status: "OPEN" as const } } } : {}),
+      ...(Object.keys(dateFilter).length > 0 ? { tourDeparture: { date: dateFilter } } : {}),
+      ...(text
+        ? { OR: [{ bookingReference: { contains: text, mode: "insensitive" as const } }, { customerEmail: { contains: text, mode: "insensitive" as const } }, { customerName: { contains: text, mode: "insensitive" as const } }] }
+        : {}),
+    };
+
+    const effectiveSort = q.sort ?? (q.view === "upcoming" ? "departure_asc" : q.view === "past" ? "departure_desc" : "created_desc");
+    const orderBy =
+      effectiveSort === "departure_asc"
+        ? [{ tourDeparture: { date: "asc" as const } }, { tourDeparture: { departureTime: "asc" as const } }, { createdAt: "asc" as const }]
+        : effectiveSort === "departure_desc"
+          ? [{ tourDeparture: { date: "desc" as const } }, { tourDeparture: { departureTime: "desc" as const } }, { createdAt: "desc" as const }]
+          : effectiveSort === "created_asc"
+            ? [{ createdAt: "asc" as const }]
+            : [{ createdAt: "desc" as const }];
+
+    const [total, bookings] = await Promise.all([
+      prisma.booking.count({ where }),
+      prisma.booking.findMany({
+        where,
+        orderBy,
+        skip: (q.page - 1) * q.limit,
+        take: q.limit,
+        select: bookingSelect,
+      }),
+    ]);
+
+    const rows = bookings.map(({ priceSnapshot, ...b }) => {
+      const isShuttle = Boolean(
+        b.tourDeparture.shuttleRouteId || b.tourDeparture.tour?.category === "SHUTTLE" || b.tourDeparture.tour?.slug?.includes("shuttle"),
+      );
+      const pickupTime = resolveShuttlePickupTime({
+        departureTime: formatTimeOfDay(b.tourDeparture.departureTime),
+        town: b.pickupStop?.town,
+        stopName: b.pickupStop?.name,
+        customText: b.pickupCustomText,
+        storedPickupTime: b.pickupTime,
+        isShuttle,
+      });
+      return {
+        ...b,
+        pickupTime,
+        totalAmount: b.totalAmount / 100,
+        trip: tripOf(priceSnapshot, b.bookingReference),
+      };
     });
-    // trip: "Day 2 of 3" of a multi-day trip, known by its Day 1 reference (modules/bookings/trip.ts).
-    res.json({ success: true, bookings: bookings.map(({ priceSnapshot, ...b }) => ({ ...b, totalAmount: b.totalAmount / 100, trip: tripOf(priceSnapshot, b.bookingReference) })) });
+
+    const totalPages = Math.max(1, Math.ceil(total / q.limit));
+    res.json({
+      success: true,
+      view: q.view,
+      today: todayStr,
+      bookings: rows,
+      pagination: { page: q.page, limit: q.limit, total, totalPages, hasMore: q.page < totalPages },
+    });
   } catch (e) {
     next(e);
   }
@@ -879,8 +981,12 @@ const promoSchema = z
     endsOn: day.nullable().optional(),
     maxUses: z.number().int().min(1).max(100_000).nullable().optional(),
     note: z.string().trim().max(300).optional(),
-    // "Where does it apply": one, two or all three.
-    appliesTo: z.array(z.enum(["SHARED", "PRIVATE", "SHUTTLE"])).min(1, "Choose where the coupon applies: shared tours, private tours or shuttles.").max(3).optional(),
+    // "Where does it apply": any subset of SHARED, PRIVATE, SHUTTLE, AIRPORT_TRANSFER.
+    appliesTo: z
+      .array(z.enum(["SHARED", "PRIVATE", "SHUTTLE", "AIRPORT_TRANSFER"]))
+      .min(1, "Choose where the coupon applies: shared tours, private tours, shuttles or airport transfers.")
+      .max(4)
+      .optional(),
     // A partner's coupon (owner, 2026-11-26: only the Vista Chase team makes coupon codes): bookings
     // made with it are credited to this partner.
     affiliateId: z.string().min(1).max(40).nullable().optional(),
@@ -1364,6 +1470,85 @@ router.delete("/security/blocked/:id", requireStaff(["ADMIN"]), async (req, res,
     await audit(req, "SENDER_UNBLOCKED", "BlockedSender", row.id, { kind: row.kind, value: row.value });
     res.json({ success: true });
   } catch (e) {
+    next(e);
+  }
+});
+
+const reportCategoriesParam = z
+  .union([z.string(), z.array(z.string())])
+  .optional()
+  .transform((v) => (v === undefined ? undefined : Array.isArray(v) ? v : [v]));
+
+const reportQuerySchema = z.object({
+  period: z.enum(REPORT_PERIODS).default("month"),
+  dateField: z.enum(REPORT_DATE_FIELDS).default("tour"),
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  from: day.optional(),
+  to: day.optional(),
+  categories: reportCategoriesParam,
+  status: z.enum(["ALL", "CONFIRMED", "COMPLETED", "PAID_UNSYNCED", "PENDING_PAYMENT", "CANCELLED", "REFUNDED", "EXPIRED"]).default("ALL"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+const reportExportQuerySchema = reportQuerySchema.extend({
+  format: z.enum(["csv", "xlsx"]).default("xlsx"),
+});
+
+router.get("/reports/bookings", requireStaff(MANAGERS), async (req, res, next) => {
+  try {
+    const q = parseOr400(reportQuerySchema, req.query, res);
+    if (!q) return;
+    const report = await generateBookingReport(q, { paginate: true });
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      success: true,
+      availableCategories: REPORT_CATEGORIES,
+      ...report,
+    });
+  } catch (e) {
+    if (e instanceof ReportValidationError) {
+      return res.status(400).json({ success: false, error: e.message });
+    }
+    next(e);
+  }
+});
+
+router.get("/reports/bookings/export", requireStaff(MANAGERS), async (req, res, next) => {
+  try {
+    const q = parseOr400(reportExportQuerySchema, req.query, res);
+    if (!q) return;
+    const report = await generateBookingReport(q, { paginate: false });
+    const filename = buildReportFilename(report, q.format);
+
+    await audit(req, "EXPORT_BOOKING_REPORT", "BookingReport", `${report.range.from}_${report.range.to}`, {
+      format: q.format,
+      period: report.range.period,
+      dateField: report.range.dateField,
+      from: report.range.from,
+      to: report.range.to,
+      categories: report.categories ?? ["ALL"],
+      status: q.status,
+      totalRows: report.totalRows,
+    });
+
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+
+    if (q.format === "csv") {
+      const csv = reportToCsv(report);
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      return res.send(csv);
+    }
+
+    const buf = await reportToXlsx(report);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Length", String(buf.byteLength));
+    return res.end(buf);
+  } catch (e) {
+    if (e instanceof ReportValidationError) {
+      return res.status(400).json({ success: false, error: e.message });
+    }
     next(e);
   }
 });

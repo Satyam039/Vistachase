@@ -326,6 +326,7 @@ router.get("/me/coupons", async (req, res) => {
       id: r.id,
       code: r.code,
       percentOff: r.percentOff ?? 0,
+      amountOff: r.amountOffCents != null ? r.amountOffCents / 100 : null,
       label: promoLabel(r),
       isActive: r.isActive,
       startsOn: r.startsAt ? todayInMountainTime(r.startsAt) : null,

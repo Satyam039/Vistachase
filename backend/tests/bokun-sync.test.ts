@@ -857,6 +857,45 @@ describe("Airport transfers in Bókun (owner, 2026-11-18)", () => {
     expect(airportTransferBokun("CANMORE", 6)).toEqual({ productId: "1356055", rateId: 2712883 });
     expect(airportTransferBokun("CANMORE", 7)).toEqual({ productId: "1356055", rateId: 2712886 });
   });
+
+  it("100% airport transfer coupon records $0 net on transferLegs and Bókun transfer sync", async () => {
+    await prisma.promoCode.upsert({
+      where: { code: "BOKUNFREE100" },
+      create: { code: "BOKUNFREE100", percentOff: 100, appliesTo: ["AIRPORT_TRANSFER"], isActive: true },
+      update: { percentOff: 100, appliesTo: ["AIRPORT_TRANSFER"], isActive: true },
+    });
+    const dep = await departure(privateTourId, { time: "07:30", capacity: 13 });
+    bokun.slot("1167962", DAY, "07:30", 1);
+    (bokun.slots["1356054"] ??= []).push({ date: Date.parse("2035-07-14T00:00:00Z"), startTime: "00:00", startTimeId: 999, availabilityCount: 5, defaultRateId: 2712882, rates: [{ id: 2712881 }, { id: 2712882 }] });
+    const result = await createBooking({
+      departureId: dep.id,
+      customerName: "Zero Transfer Guest",
+      customerEmail: "zero.transfer@example.com",
+      customerPhone: "+1 403 555 0101",
+      adultsCount: 4,
+      childrenCount: 0,
+      infantsCount: 0,
+      promoCode: "BOKUNFREE100",
+      airportTransfer: {
+        type: "ARRIVAL",
+        area: "BANFF",
+        arrivalDate: "2035-07-14",
+        arrivalTime: "14:30",
+        from: "Calgary Airport (YYC)",
+        to: "Banff",
+      },
+    });
+    expect(result.success).toBe(true);
+    const booking = await prisma.booking.findUniqueOrThrow({ where: { id: result.booking!.id } });
+    expect(booking.totalAmount).toBe(18900);
+
+    await run(booking.id);
+    const confirms = bokun.made("/checkout.json/confirm-reserved/").map((c) => c.body.amount);
+    expect(confirms).toContain(189);
+    expect(confirms).toContain(undefined);
+    const xferSubmit = bokun.made("/checkout.json/submit").find((c) => c.body.directBooking.externalBookingReference === `${booking.bookingReference}-ARR`);
+    expect(xferSubmit?.body.directBooking.activityBookings[0].note).toContain("Airport transfer 100% promo discount applied (CAD 0.00 paid).");
+  });
 });
 
 describe("staff edits to pickup, phone and requests reach the Bókun booking note (owner, 2026-11-20)", () => {

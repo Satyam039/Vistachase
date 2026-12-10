@@ -32,12 +32,13 @@ import { isVehicleDeparture, partySizeError, seatedGuests, seatsToReserve } from
 import { airportTransferLabel, airportTransferNote, airportTransferSchema, quoteAirportTransfer, type AirportTransferInput } from "@/modules/bookings/airport-transfer";
 import { packageActivitiesNote, type StoredPackageActivity } from "@/modules/bookings/package-activities";
 import { activityAddOnsError, activityAddOnsNote, activityParticipantsError, combinedAddOnNote, COMBINED_ADD_ONS, ACTIVITY_ADD_ONS, type ActivityAddOnId, type ActivityGuests } from "@/modules/bookings/activity-add-ons";
-import { lookupPromo, normalizeCode, type ResolvedPromo } from "@/modules/pricing/promo-codes";
+import { lookupPromo, normalizeCode, promoAppliesToTourCategories, promoAppliesToTransfer, type ResolvedPromo } from "@/modules/pricing/promo-codes";
 import { priceBooking, transferPromoDiscount, type AddOnChoice } from "@/modules/pricing/booking-pricing";
 import { referringAffiliateId } from "@/modules/affiliates/affiliate.repository";
 import { earnCommission, reverseCommissionForRefund } from "@/modules/affiliates/commission";
 import { sendCommissionEarnedEmail } from "@/modules/affiliates/partner-emails";
 import { checkinLink, signBookingLink, voucherLink } from "@/lib/security/signed-links";
+import { CUSTOMER_BOOKING_SELECT } from "@/modules/bookings/booking-lookup";
 import { BALANCE_DUE_DAYS_BEFORE, DEPOSIT_PERCENT, DEPOSIT_MIN_DAYS_BEFORE, depositTerms, firstChargeCents, paymentSummary } from "@/modules/bookings/deposit";
 import { policyDecision } from "@/modules/bookings/cancellation-policy";
 import { resolveShuttlePickupTime } from "@/modules/shuttles/shuttle-timing";
@@ -80,6 +81,8 @@ export interface CreateBookingInput {
   activityParticipants?: number;
   /** Private journeys, Day 1 only: the activities chosen, already checked and priced by package-booking.ts. */
   packageActivities?: StoredPackageActivity[];
+  /** Originating surface; defaults to WEBSITE when omitted. */
+  source?: "WEBSITE" | "CONCIERGE";
 }
 
 /** What the checkout should do next. */
@@ -306,41 +309,49 @@ export async function createBooking(input: CreateBookingInput, options: CreateBo
         );
       }
 
-      // Promo code: checked again here (dates, on/off, use limit). One booking at a time per code, so
-      // two guests can't both take the last use. A code we don't know is ignored (it may be a
-      // partner's voucher code, which only credits the partner).
+      // Promo code: checked again here (dates, on/off, use limit, and scope). One booking at a
+      // time per code, so two guests can't both take the last use. A code we don't know is ignored
+      // (it may be a partner's voucher code, which only credits the partner).
+      const tourCategory = departure.tour?.category ?? (departure.shuttleRouteId ? "SHUTTLE" : undefined);
+      const hasTransferInput = Boolean(input.airportTransfer);
       let promo: ResolvedPromo | null = null;
       if (input.promoCode?.trim()) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"promo:" + normalizeCode(input.promoCode)}))`;
-        const found = await lookupPromo(input.promoCode, tx, now, [departure.tour?.category]);
+        const found = await lookupPromo(input.promoCode, tx, now, { categories: [tourCategory], hasAirportTransfer: hasTransferInput });
         if (found.ok) promo = found.promo;
         else if (found.reason !== "unknown") throw new BookingRefused(`${found.error} Please remove it and try again.`);
       }
-      const totals = priceBooking(departure, { adults: input.adultsCount, children: input.childrenCount, infants: input.infantsCount }, input.addOns, promo, options.discount?.percent);
+      const promoAppliesToTours = promo ? promoAppliesToTourCategories(promo.appliesTo, [tourCategory]) : false;
+      const totals = priceBooking(departure, { adults: input.adultsCount, children: input.childrenCount, infants: input.infantsCount }, input.addOns, promoAppliesToTours ? promo : null, options.discount?.percent);
       // A package's promo code, after the package price (owner, 2026-11-20).
-      let packagePromo: (ResolvedPromo & { discountCents: number }) | null = null;
+      let packagePromo: (ResolvedPromo & { discountCents: number; appliesToTours: boolean; appliesToTransfer: boolean }) | null = null;
       if (options.packagePromo) {
         let p = options.packagePromo.promo;
         if (options.packagePromo.countsUse) {
           // Checked again under the code's lock, like a single booking, so two guests can't take the last use.
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"promo:" + normalizeCode(p.code)}))`;
-          const found = await lookupPromo(p.code, tx, now, [departure.tour?.category]);
+          const found = await lookupPromo(p.code, tx, now, { categories: [tourCategory], hasAirportTransfer: hasTransferInput });
           if (!found.ok) throw new BookingRefused(`${found.error} Please remove it and try again.`);
           p = found.promo;
         }
+        const pkgAppliesToTours = promoAppliesToTourCategories(p.appliesTo, [tourCategory]);
+        const pkgAppliesToTransfer = promoAppliesToTransfer(p.appliesTo);
         const left = totals.fareCents - totals.discountCents;
-        const extra = p.amountOffCents
-          ? options.packagePromo.countsUse
-            ? Math.min(p.amountOffCents, left)
-            : 0
-          : Math.round((left * (p.percentOff ?? 0)) / 100);
+        const extra = !pkgAppliesToTours
+          ? 0
+          : p.amountOffCents
+            ? options.packagePromo.countsUse
+              ? Math.min(p.amountOffCents, left)
+              : 0
+            : Math.round((left * (p.percentOff ?? 0)) / 100);
         if (extra > 0) {
           totals.discountCents += extra;
           totals.totalCents -= extra;
         }
-        packagePromo = { ...p, discountCents: extra };
+        packagePromo = { ...p, discountCents: extra, appliesToTours: pkgAppliesToTours, appliesToTransfer: pkgAppliesToTransfer };
       }
-      // Airport transfer (private tours): charged with the tour when it has a price, never discounted.
+      // Airport transfer (private tours): charged with the tour when it has a price, never discounted
+      // by the package's own 10%. Transfer-only or combined promos may discount it.
       const partySize = input.adultsCount + input.childrenCount + input.infantsCount;
       if (input.airportTransfer && partySize < 2) {
         throw new BookingRefused("Airport transfer is available only for bookings with two or more guests.");
@@ -360,15 +371,16 @@ export async function createBooking(input: CreateBookingInput, options: CreateBo
         totals.addOnsCents += transferQuote.unitCents * transferQuote.transfers;
         totals.totalCents += transferQuote.unitCents * transferQuote.transfers;
       }
-      // The promo code also comes off the airport transfer (owner, 2026-11-27), once: a percent code
-      // the same percent, a fixed-amount code what's left after the fare. Its own negative line, so the
-      // fare discount (and date changes, which re-price the fare) stay as they were. The package deal's
-      // own 10% never applies to the transfer.
+      // If a transfer-only code was given on a booking without a priced transfer (e.g. >14 guests TBC), refuse it.
+      if (((packagePromo && !packagePromo.appliesToTours && options.packagePromo?.countsUse) || (promo && !promoAppliesToTours)) && (transferCents == null || transferCents <= 0)) {
+        throw new BookingRefused("This promo code applies to eligible priced airport transfers only. Contact our team for a custom transfer quote.");
+      }
+      // The promo code also comes off the airport transfer when AIRPORT_TRANSFER is in scope (owner, 2026-11-27).
       const transferCoupon: (ResolvedPromo & { alreadyOffCents: number }) | null = packagePromo
-        ? options.packagePromo!.countsUse || !packagePromo.amountOffCents
+        ? packagePromo.appliesToTransfer && (options.packagePromo!.countsUse || !packagePromo.amountOffCents)
           ? { ...packagePromo, alreadyOffCents: packagePromo.discountCents }
           : null
-        : promo
+        : promo && promoAppliesToTransfer(promo.appliesTo)
           ? { ...promo, alreadyOffCents: totals.discountCents }
           : null;
       const transferDiscountCents = transferCents != null && transferCoupon ? transferPromoDiscount(transferCents, transferCoupon, transferCoupon.alreadyOffCents) : 0;
@@ -413,17 +425,39 @@ export async function createBooking(input: CreateBookingInput, options: CreateBo
           ? options.packagePromo!.countsUse
             ? {
                 code: packagePromo.code,
-                percent: packagePromo.percentOff ?? 0,
-                ...(packagePromo.amountOffCents ? { amountOffCents: packagePromo.amountOffCents } : {}),
+                percent: packagePromo.appliesToTours ? (packagePromo.percentOff ?? 0) : 0,
+                ...(packagePromo.appliesToTours && packagePromo.amountOffCents ? { amountOffCents: packagePromo.amountOffCents } : {}),
+                ...(packagePromo.appliesToTransfer && !packagePromo.appliesToTours ? { transferOnly: true } : {}),
+                appliesTo: packagePromo.appliesTo,
                 promoDiscountCents: packagePromo.discountCents,
+                ...(transferDiscountCents > 0 ? { transferDiscountCents } : {}),
                 packageDiscount: { label: options.discount?.label, percent: totals.discountPercent },
               }
-            : { code: options.discount?.label, percent: totals.discountPercent, packagePromo: { code: packagePromo.code, percent: packagePromo.percentOff ?? 0, promoDiscountCents: packagePromo.discountCents } }
-          : totals.discountCents > 0
-            ? promo
-              ? { code: promo.code, percent: totals.discountPercent, ...(promo.amountOffCents ? { amountOffCents: promo.amountOffCents } : {}) }
-              : { code: options.discount?.label, percent: totals.discountPercent }
-            : null,
+            : {
+                code: options.discount?.label,
+                percent: totals.discountPercent,
+                ...(packagePromo.discountCents > 0
+                  ? {
+                      packagePromo: {
+                        code: packagePromo.code,
+                        percent: packagePromo.percentOff ?? 0,
+                        promoDiscountCents: packagePromo.discountCents,
+                      },
+                    }
+                  : {}),
+              }
+          : promo && (totals.discountCents > 0 || transferDiscountCents > 0)
+            ? {
+                code: promo.code,
+                percent: promoAppliesToTours ? totals.discountPercent : 0,
+                ...(promoAppliesToTours && promo.amountOffCents ? { amountOffCents: promo.amountOffCents } : {}),
+                ...(!promoAppliesToTours && transferDiscountCents > 0 ? { transferOnly: true } : {}),
+                appliesTo: promo.appliesTo,
+                ...(transferDiscountCents > 0 ? { transferDiscountCents } : {}),
+              }
+            : totals.discountCents > 0
+              ? { code: options.discount?.label, percent: totals.discountPercent }
+              : null,
         discountCents: totals.discountCents,
         addOns: totals.addOns,
         addOnsCents: totals.addOnsCents,
@@ -431,6 +465,7 @@ export async function createBooking(input: CreateBookingInput, options: CreateBo
         totalCents: totals.totalCents,
         inventorySource: departure.inventorySource,
         customerCountry: knownCountry(input.customerCountry) ?? undefined,
+        ...(input.source === "CONCIERGE" ? { bookingSource: "CONCIERGE" } : {}),
         // priceCents null: the team confirms the price (13+ guests); otherwise it is in addOns.
         // type, transfers (2 for a round trip), unitCents (one way) and priceCents (all transfers).
         ...(transfer && transferQuote
@@ -754,8 +789,9 @@ export async function expireUnpaidBookings(now = new Date()) {
 }
 
 export async function getBookingByReference(reference: string) {
+  const normalized = reference.trim().toUpperCase();
   const booking = await prisma.booking.findUnique({
-    where: { bookingReference: reference },
+    where: { bookingReference: normalized },
     include: {
       tourDeparture: { include: { tour: true, shuttleRoute: true } },
       pickupStop: true,
@@ -952,48 +988,7 @@ export async function getCustomerBookings(account: { userId: string; email: stri
       status: { not: "EXPIRED" },
       OR: [{ customerId: account.userId }, ...(account.emailVerified ? [{ customerEmail: { equals: account.email, mode: "insensitive" as const } }] : [])],
     },
-    select: {
-      id: true,
-      bookingReference: true,
-      voucherCode: true,
-      customerName: true,
-      customerEmail: true,
-      totalSeats: true,
-      adultsCount: true,
-      childrenCount: true,
-      infantsCount: true,
-      totalAmount: true,
-      currency: true,
-      status: true,
-      createdAt: true,
-      pickupTime: true,
-      pickupCustomText: true,
-      tourDeparture: {
-        select: {
-          id: true,
-          date: true,
-          departureTime: true,
-          tour: { select: { id: true, title: true, slug: true, featuredImage: true, category: true } },
-          shuttleRoute: { select: { id: true, name: true, origin: true, destination: true } },
-        },
-      },
-      pickupStop: { select: { id: true, name: true, address: true, town: true } },
-      review: { select: { id: true, rating: true, title: true, body: true } },
-      paymentPlan: true,
-      depositAmount: true,
-      balanceDueAt: true,
-      balancePaidAt: true,
-      payments: { select: { status: true, amount: true } },
-      // Read only for the multi-day trip link (routes/account.routes.ts strips it).
-      priceSnapshot: true,
-      // The guest's latest cancellation request, shown on My trips (pending, or declined with why).
-      flags: {
-        where: { type: "CANCEL_REQUEST" },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-        select: { status: true, resolution: true, createdAt: true, resolvedAt: true },
-      },
-    },
+    select: CUSTOMER_BOOKING_SELECT,
     orderBy: { createdAt: "desc" },
   });
 }

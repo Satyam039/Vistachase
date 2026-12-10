@@ -47,6 +47,8 @@ interface TripBooking {
   pickupTime?: string;
   pickupCustomText?: string;
   activeTrackingToken?: string | null;
+  voucherToken?: string;
+  reviewToken?: string;
   tourDeparture: {
     id: string;
     date: string;
@@ -119,17 +121,26 @@ export default function MyTripsPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<{ id: string; email: string; name: string } | null>(null);
-  const [bookings, setBookings] = useState<TripBooking[]>([]);
+  const [accountBookings, setAccountBookings] = useState<TripBooking[]>([]);
+  const [lookupBookings, setLookupBookings] = useState<TripBooking[] | null>(null);
+  const [showLookupForm, setShowLookupForm] = useState(false);
   const [activeTab, setActiveTab] = useState<"upcoming" | "past" | "cancelled">("upcoming");
   // false: bookings made with this email before the account existed stay hidden until it's confirmed.
   const [emailVerified, setEmailVerified] = useState(true);
   const [verifyNote, setVerifyNote] = useState("");
   const [portalNote, setPortalNote] = useState("");
 
-  // Lookup by Reference fallback state (for guests not logged in)
+  // Lookup by Reference + Email state (for guests not logged in or unverified accounts)
   const [searchRef, setSearchRef] = useState("");
   const [searchEmail, setSearchEmail] = useState("");
+  const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
+
+  const bookings = lookupBookings ?? accountBookings;
+  const updateBookingsState = (updater: (list: TripBooking[]) => TripBooking[]) => {
+    setAccountBookings(updater);
+    setLookupBookings((prev) => (prev ? updater(prev) : null));
+  };
 
   // Review modal state
   const [reviewModalBooking, setReviewModalBooking] = useState<TripBooking | null>(null);
@@ -182,7 +193,7 @@ export default function MyTripsPage() {
         const tripsRes = await fetch("/api/account/trips");
         const tripsData = await tripsRes.json();
         if (tripsData.bookings) {
-          setBookings(tripsData.bookings);
+          setAccountBookings(tripsData.bookings);
         }
         setEmailVerified(tripsData.emailVerified !== false);
       }
@@ -207,31 +218,41 @@ export default function MyTripsPage() {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
-    setBookings([]);
+    setAccountBookings([]);
+    setLookupBookings(null);
     router.push("/login");
   }
 
   async function handleLookupSingleBooking(e: React.FormEvent) {
     e.preventDefault();
     setLookupError("");
+    setLookupLoading(true);
     try {
-      const res = await fetch(`/api/bookings?ref=${encodeURIComponent(searchRef.trim())}`);
-      const data = await res.json();
-      if (!res.ok || !data.booking) {
-        setLookupError("Booking not found. Please verify reference and try again.");
+      const res = await fetch("/api/bookings/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reference: searchRef.trim(),
+          email: searchEmail.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(data.bookings) || data.bookings.length === 0) {
+        setLookupError(data.error || "Booking not found. Please verify your booking reference and email address.");
         return;
       }
-      if (
-        searchEmail &&
-        data.booking.customerEmail.toLowerCase() !== searchEmail.trim().toLowerCase()
-      ) {
-        setLookupError("Email does not match this booking record.");
-        return;
-      }
-      // Add or replace booking
-      setBookings([data.booking]);
+      const found: TripBooking[] = data.bookings;
+      setLookupBookings(found);
+      setShowLookupForm(false);
+      // Jump straight to the tab that holds the looked-up booking(s).
+      const nowTime = new Date();
+      const hasUpcoming = found.some((b) => b.status !== "CANCELLED" && b.status !== "REFUNDED" && departureInstant(b.tourDeparture.date, b.tourDeparture.departureTime) >= nowTime);
+      const hasPast = found.some((b) => b.status !== "CANCELLED" && b.status !== "REFUNDED" && departureInstant(b.tourDeparture.date, b.tourDeparture.departureTime) < nowTime);
+      setActiveTab(hasUpcoming ? "upcoming" : hasPast ? "past" : "cancelled");
     } catch {
-      setLookupError("Unable to retrieve booking at this time.");
+      setLookupError("Unable to retrieve booking at this time. Please try again.");
+    } finally {
+      setLookupLoading(false);
     }
   }
 
@@ -247,7 +268,7 @@ export default function MyTripsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bookingReference: cancellingBooking.bookingReference,
-          email: cancellingBooking.customerEmail,
+          ...(cancellingBooking.voucherToken ? { t: cancellingBooking.voucherToken } : {}),
         }),
       });
 
@@ -263,7 +284,7 @@ export default function MyTripsPage() {
           text: "Booking has been cancelled and seats released. A confirmation email has been sent.",
         });
         // Update local state
-        setBookings((prev) =>
+        updateBookingsState((prev) =>
           prev.map((b) =>
             b.bookingReference === cancellingBooking.bookingReference
               ? { ...b, status: "CANCELLED" }
@@ -291,7 +312,11 @@ export default function MyTripsPage() {
       const res = await fetch("/api/bookings/request-cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingReference: cancellingBooking.bookingReference, reason: cancelReason.trim() }),
+        body: JSON.stringify({
+          bookingReference: cancellingBooking.bookingReference,
+          reason: cancelReason.trim(),
+          ...(cancellingBooking.voucherToken ? { t: cancellingBooking.voucherToken } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
@@ -299,7 +324,7 @@ export default function MyTripsPage() {
         return;
       }
       setCancelMessage({ type: "success", text: "Request sent. Your booking stays active until our team reviews it, and we'll email you the outcome." });
-      setBookings((prev) =>
+      updateBookingsState((prev) =>
         prev.map((b) =>
           b.bookingReference === cancellingBooking.bookingReference
             ? { ...b, cancelRequest: { status: "PENDING", reason: null, requestedAt: new Date().toISOString(), answeredAt: null } }
@@ -333,6 +358,7 @@ export default function MyTripsPage() {
           rating: reviewRating,
           title: reviewTitle,
           body: reviewBody,
+          ...(reviewModalBooking.reviewToken ? { t: reviewModalBooking.reviewToken } : {}),
         }),
       });
 
@@ -342,7 +368,7 @@ export default function MyTripsPage() {
       } else {
         setReviewStatus("SUCCESS");
         // Update local booking
-        setBookings((prev) =>
+        updateBookingsState((prev) =>
           prev.map((b) =>
             b.id === reviewModalBooking.id
               ? {
@@ -372,18 +398,19 @@ export default function MyTripsPage() {
   }
 
   // Filter bookings into categories
+  const isCancelledStatus = (status: string) => status === "CANCELLED" || status === "REFUNDED";
   const now = new Date();
   const upcomingBookings = bookings.filter((b) => {
-    if (b.status === "CANCELLED") return false;
+    if (isCancelledStatus(b.status)) return false;
     return departureInstant(b.tourDeparture.date, b.tourDeparture.departureTime) >= now;
   });
 
   const pastBookings = bookings.filter((b) => {
-    if (b.status === "CANCELLED") return false;
+    if (isCancelledStatus(b.status)) return false;
     return departureInstant(b.tourDeparture.date, b.tourDeparture.departureTime) < now;
   });
 
-  const cancelledBookings = bookings.filter((b) => b.status === "CANCELLED");
+  const cancelledBookings = bookings.filter((b) => isCancelledStatus(b.status));
 
   const displayBookings =
     activeTab === "upcoming"
@@ -394,6 +421,7 @@ export default function MyTripsPage() {
 
   // One booking card. Days of a multi-day trip are drawn the same way, under their trip's header.
   const renderBooking = (b: TripBooking) => {
+                const voucherHref = `/booking/${encodeURIComponent(b.bookingReference)}/voucher${b.voucherToken ? `?t=${encodeURIComponent(b.voucherToken)}` : ""}`;
                 const title = (b.tourDeparture.tour?.title ? tourDisplayName(b.tourDeparture.tour) : "") || b.tourDeparture.shuttleRoute?.name || "Vista Chase tour";
                 const image = b.tourDeparture.tour?.featuredImage || b.tourDeparture.tour?.image || "/media/photos/moraine-lake-perfect-reflection.webp";
                 const date = new Date(`${b.tourDeparture.date}T00:00:00`);
@@ -401,7 +429,7 @@ export default function MyTripsPage() {
                 const statusTone =
                   b.status === "CONFIRMED"
                     ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
-                    : b.status === "CANCELLED"
+                    : isCancelledStatus(b.status)
                     ? "bg-red-50 text-red-800 ring-red-200"
                     : "bg-slate-100 text-slate-700 ring-slate-200";
                 return (
@@ -491,16 +519,16 @@ export default function MyTripsPage() {
                           <p className="text-2xl font-light text-obsidian-900">
                             CAD ${b.totalAmount.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </p>
-                          {b.status !== "CANCELLED" && (b.balanceDue ?? 0) > 0 && (
+                          {!isCancelledStatus(b.status) && (b.balanceDue ?? 0) > 0 && (
                             <p className="mt-2 rounded-2xl bg-summit-100 px-3 py-2 text-sm text-obsidian-900">
                               Balance ${(b.balanceDue ?? 0).toFixed(2)} due
                               {b.balanceDueAt ? ` by ${formatRockiesDate(b.balanceDueAt)}` : ""}.{" "}
-                              <Link href={`/booking/${b.bookingReference}/voucher`} className="underline underline-offset-2">
+                              <Link href={voucherHref} className="underline underline-offset-2">
                                 Pay now
                               </Link>
                             </p>
                           )}
-                          {b.paymentPlan === "DEPOSIT" && (b.balanceDue ?? 0) <= 0 && b.status !== "CANCELLED" && (
+                          {b.paymentPlan === "DEPOSIT" && (b.balanceDue ?? 0) <= 0 && !isCancelledStatus(b.status) && (
                             <p className="mt-1 text-sm text-emerald-700">Paid in full</p>
                           )}
                         </div>
@@ -515,13 +543,13 @@ export default function MyTripsPage() {
                             </Link>
                           )}
                           <Link
-                            href={`/booking/${b.bookingReference}/voucher`}
+                            href={voucherHref}
                             className="golden-summit-btn inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm"
                           >
                             <Ticket className="h-4 w-4" aria-hidden="true" />
                             View voucher
                           </Link>
-                          {b.status !== "CANCELLED" && !b.review && b.tourDeparture.tour && activeTab === "past" && (
+                          {!isCancelledStatus(b.status) && !b.review && b.tourDeparture.tour && activeTab === "past" && (
                             <button
                               type="button"
                               onClick={() => {
@@ -551,7 +579,7 @@ export default function MyTripsPage() {
                             // Fewer or more guests, another date, a new email or guest names: one request
                             // staff confirm (Manage booking on the voucher page).
                             <Link
-                              href={`/booking/${b.bookingReference}/voucher#manage`}
+                              href={`${voucherHref}#manage`}
                               className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-obsidian-900/10 px-5 text-sm text-obsidian-900 hover:bg-obsidian-50"
                             >
                               <Users className="h-4 w-4" aria-hidden="true" />
@@ -583,7 +611,8 @@ export default function MyTripsPage() {
     { id: "past" as const, label: "Past", count: pastBookings.length },
     { id: "cancelled" as const, label: "Cancelled", count: cancelledBookings.length },
   ];
-  const showList = !!user || bookings.length > 0;
+  const showLookupCard = !loading && lookupBookings === null && ((!user && accountBookings.length === 0) || showLookupForm || (user && !emailVerified && accountBookings.length === 0));
+  const showList = !!user || lookupBookings !== null || accountBookings.length > 0;
 
   return (
     <div className="min-h-screen bg-obsidian-50 text-obsidian-900">
@@ -654,18 +683,25 @@ export default function MyTripsPage() {
             {portalNote}
           </p>
         )}
-        {/* Signed out: find a booking, or sign in */}
-        {!user && !loading && bookings.length === 0 && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        {/* Signed out or unverified/requested lookup: find a booking by reference + email */}
+        {showLookupCard && (
+          <div className={user ? "mb-8 grid gap-6" : "grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"}>
             <section aria-labelledby="find-heading" className="rounded-none bg-white p-6 ring-1 ring-obsidian-900/[0.07] sm:p-8">
-              <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-ocean-50 text-ocean-700">
-                <Ticket className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <div className="flex items-start justify-between gap-4">
+                <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-ocean-50 text-ocean-700">
+                  <Ticket className="h-5 w-5" aria-hidden="true" />
+                </span>
+                {user && showLookupForm && (
+                  <button type="button" onClick={() => setShowLookupForm(false)} className="text-sm text-slate-600 underline underline-offset-2 hover:text-obsidian-900">
+                    Close
+                  </button>
+                )}
+              </div>
               <h2 id="find-heading" className="mt-5 text-2xl font-light text-obsidian-900 sm:text-3xl">
                 Find your booking
               </h2>
               <p className="mt-2 text-base text-slate-600">
-                Booked without an account? Enter the reference from your confirmation email to see your voucher and pickup.
+                Booked without an account? Enter your booking reference and the email address used to book to view your voucher and pickup details.
               </p>
               <form onSubmit={handleLookupSingleBooking} className="mt-6 grid gap-4 sm:grid-cols-2">
                 <label className="block">
@@ -676,6 +712,7 @@ export default function MyTripsPage() {
                     value={searchRef}
                     onChange={(e) => setSearchRef(e.target.value)}
                     required
+                    disabled={lookupLoading}
                     autoCapitalize="characters"
                     className="h-12 w-full rounded-xl border border-obsidian-900/10 bg-white px-4 font-mono text-base text-obsidian-900 placeholder:text-slate-400 focus:border-ocean-600 focus:outline-none focus:ring-2 focus:ring-ocean-600/30"
                   />
@@ -684,6 +721,8 @@ export default function MyTripsPage() {
                   <span className="mb-1.5 block text-sm text-slate-700">Email used to book</span>
                   <input
                     type="email"
+                    required
+                    disabled={lookupLoading}
                     autoComplete="email"
                     placeholder="you@example.com"
                     value={searchEmail}
@@ -693,9 +732,10 @@ export default function MyTripsPage() {
                 </label>
                 <button
                   type="submit"
-                  className="golden-summit-btn inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-base sm:col-span-2 sm:justify-self-start"
+                  disabled={lookupLoading}
+                  className="golden-summit-btn inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-base disabled:opacity-60 sm:col-span-2 sm:justify-self-start"
                 >
-                  Find my booking
+                  {lookupLoading ? "Searching…" : "Find my booking"}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </form>
@@ -714,29 +754,31 @@ export default function MyTripsPage() {
               </p>
             </section>
 
-            <section aria-labelledby="signin-heading" className="flex flex-col rounded-none bg-obsidian-950 p-6 text-white sm:p-8">
-              <h2 id="signin-heading" className="text-2xl font-light text-white sm:text-3xl">
-                See every trip in one place
-              </h2>
-              <ul className="mt-5 space-y-3 text-base text-white/85">
-                {["All your bookings and vouchers", "Pickup times as soon as they're set", "Request cancellations online", "Review your guide after the tour"].map(
-                  (t) => (
-                    <li key={t} className="flex items-start gap-2.5">
-                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-summit-400" aria-hidden="true" />
-                      {t}
-                    </li>
-                  ),
-                )}
-              </ul>
-              <div className="mt-auto flex flex-wrap gap-3 pt-8">
-                <Link href="/login" className="golden-summit-btn inline-flex h-12 items-center rounded-full px-7 text-base">
-                  Sign in
-                </Link>
-                <Link href="/register" className="inline-flex h-12 items-center rounded-full border border-white/25 px-6 text-base text-white hover:bg-white/10">
-                  Create account
-                </Link>
-              </div>
-            </section>
+            {!user && (
+              <section aria-labelledby="signin-heading" className="flex flex-col rounded-none bg-obsidian-950 p-6 text-white sm:p-8">
+                <h2 id="signin-heading" className="text-2xl font-light text-white sm:text-3xl">
+                  See every trip in one place
+                </h2>
+                <ul className="mt-5 space-y-3 text-base text-white/85">
+                  {["All your bookings and vouchers", "Pickup times as soon as they're set", "Request cancellations online", "Review your guide after the tour"].map(
+                    (t) => (
+                      <li key={t} className="flex items-start gap-2.5">
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-summit-400" aria-hidden="true" />
+                        {t}
+                      </li>
+                    ),
+                  )}
+                </ul>
+                <div className="mt-auto flex flex-wrap gap-3 pt-8">
+                  <Link href="/login" className="golden-summit-btn inline-flex h-12 items-center rounded-full px-7 text-base">
+                    Sign in
+                  </Link>
+                  <Link href="/register" className="inline-flex h-12 items-center rounded-full border border-white/25 px-6 text-base text-white hover:bg-white/10">
+                    Create account
+                  </Link>
+                </div>
+              </section>
+            )}
           </div>
         )}
 
@@ -749,6 +791,50 @@ export default function MyTripsPage() {
 
         {!loading && showList && (
           <>
+            {lookupBookings !== null ? (
+              <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ocean-50 px-5 py-4 text-sm text-obsidian-900 ring-1 ring-ocean-100">
+                <p>
+                  Showing verified booking result{lookupBookings.length === 1 ? "" : "s"} for <span className="font-mono font-medium">{lookupBookings[0]?.trip?.reference ?? lookupBookings[0]?.bookingReference}</span>.
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLookupBookings(null);
+                      setLookupError("");
+                      setSearchRef("");
+                      setSearchEmail("");
+                      setShowLookupForm(true);
+                    }}
+                    className="inline-flex h-9 items-center justify-center rounded-full border border-obsidian-900/15 bg-white px-4 text-xs font-medium text-obsidian-900 hover:bg-obsidian-50"
+                  >
+                    Look up another booking
+                  </button>
+                  {user && accountBookings.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLookupBookings(null);
+                        setShowLookupForm(false);
+                      }}
+                      className="text-xs font-medium text-ocean-700 underline underline-offset-2 hover:text-ocean-900"
+                    >
+                      Back to my trips
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : user && !showLookupForm ? (
+              <div className="mb-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowLookupForm(true)}
+                  className="text-sm text-ocean-700 underline underline-offset-2 hover:text-ocean-900"
+                >
+                  Find a booking by reference
+                </button>
+              </div>
+            ) : null}
             {/* Segmented tabs with counts */}
             <div
               role="group"

@@ -9,7 +9,8 @@ bookings, guests, payments, partners or commissions.
 
 | Screen | Who | What |
 | --- | --- | --- |
-| Bookings → Bookings | operations staff (actions: Admin, Operator) | Search, booking detail with payments, flags and history; edit notes; resend voucher; **cancel** with a refund decision |
+| Bookings → Bookings | operations staff (actions: Admin, Operator) | Defaults to **Upcoming** (`CONFIRMED` departures today+ in `America/Edmonton`, nearest first), with **Past** & **All Bookings** tabs, tour date filters, passenger counts (`A/C/I`), resolved pickup details, detail modal, edit notes, resend voucher, and **cancel** with refund decision |
+| Reports (`/admin/reports`) | Admin, Operator | Download Booking & Passenger Reports: period presets (`Last 7 days`, `14 days`, `15 days`, `Full month`, `Custom`), `Tour date` vs `Booked date`, multi-select categories + `All Tours`, KPI summary (excluding cancelled from confirmed passengers), preview table, and `.xlsx` / `.csv` exports |
 | Bookings → Requests | operations staff (actions: Admin, Operator) | Guests' cancellation requests (approve = cancel with a refund choice, or decline with a reason); bookings waiting for payment to **approve** by hand; guests' **change requests** (guests, date, email, names: review shows seats, invoice and refund before Apply, see docs/BOOKING_CHANGES.md) |
 | Bookings → Flags | operations staff (actions: Admin, Operator; Mark refunded: Admin) | Payments that didn't match or came late, refunds owed, Quick Book payments due |
 | Bookings → Quick Book | Admin, Operator | Book a departure for a guest on the phone or at the desk |
@@ -23,7 +24,7 @@ bookings, guests, payments, partners or commissions.
 
 | Area | Address | Who |
 | --- | --- | --- |
-| Admin | `/admin` | Admin, Operator, Dispatcher (Partners, Staff and Audit log: Admin only) |
+| Admin | `/admin` | Admin, Operator, Dispatcher (Partners, Staff, Audit log and Security: Admin only; Promo codes and Reports: Admin and Operator only) |
 | SEO portal | `/seo` (sign in at `/seo/login`) | SEO manager, Editor, Viewer, and Admin. Includes **Tour & destination copy** (`/seo/content`), which used to be Admin → Content |
 | Partner dashboard | `/partners/dashboard` (sign in at `/partners/login`) | Partners (AFFILIATE) |
 

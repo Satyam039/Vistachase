@@ -39,7 +39,7 @@ export async function bookingOverview(bookingId: string) {
     where: { id: bookingId },
     select: {
       id: true, bookingReference: true, status: true, createdAt: true, updatedAt: true, bokunBookingId: true, externalSyncStatus: true,
-      lastSyncAttemptAt: true, customerId: true, voucherCode: true, paymentPlan: true,
+      lastSyncAttemptAt: true, customerId: true, voucherCode: true, paymentPlan: true, priceSnapshot: true,
       affiliate: { select: { name: true, code: true } },
       pickupStop: { select: { name: true, town: true, address: true, instructions: true } },
       tourDeparture: {
@@ -53,11 +53,14 @@ export async function bookingOverview(bookingId: string) {
   });
   if (!booking) return null;
   const quickBook = await prisma.auditLog.findFirst({ where: { entityType: "Booking", entityId: booking.id, action: "QUICK_BOOK" }, include: { user: { select: { name: true } } } });
+  const snapSource = (booking.priceSnapshot as { bookingSource?: unknown } | null)?.bookingSource;
   const source = quickBook
     ? `Staff (Quick Book${quickBook.user?.name ? ` by ${quickBook.user.name}` : ""})`
     : booking.affiliate
       ? `Partner: ${booking.affiliate.name}`
-      : "Website";
+      : snapSource === "CONCIERGE"
+        ? "Concierge"
+        : "Website";
   const dep = booking.tourDeparture;
   const inBokunScope = bokunProductId(dep.tour) != null;
   const [tasks, lastPull, events] = await Promise.all([

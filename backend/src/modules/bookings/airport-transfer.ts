@@ -240,6 +240,25 @@ export function airportTransferBokun(area: AirportArea, guests: number): { produ
   return { productId: live.productId, rateId: guests <= AIRPORT_TRANSFER_SMALL_GROUP_MAX ? live.smallGroupRateId : live.largeGroupRateId };
 }
 
+export function airportTransferAmountsCents(priceSnapshot: unknown): {
+  grossCents: number | null;
+  discountCents: number;
+  netCents: number | null;
+  transfers: number;
+  summary: string | null;
+} {
+  const t = (priceSnapshot as { airportTransfer?: StoredAirportTransfer } | null)?.airportTransfer;
+  if (!t || typeof t !== "object") {
+    return { grossCents: null, discountCents: 0, netCents: null, transfers: 0, summary: null };
+  }
+  const type: AirportTransferType = t.type ?? inferType(t);
+  const transfers = t.transfers ?? (t.type ? transferCount(type) : 1);
+  const grossCents = t.priceCents ?? (t.unitCents != null ? t.unitCents * transfers : null);
+  const discountCents = grossCents != null && t.discountCents && t.discountCents > 0 ? Math.min(t.discountCents, grossCents) : 0;
+  const netCents = grossCents != null ? Math.max(0, grossCents - discountCents) : null;
+  return { grossCents, discountCents, netCents, transfers, summary: airportTransferSummary(priceSnapshot) };
+}
+
 /** One one-way transfer of a booking, as Bókun gets it. */
 export interface TransferLeg {
   leg: "ARRIVAL" | "DEPARTURE";
@@ -249,8 +268,10 @@ export interface TransferLeg {
   from: string;
   to: string;
   guests: number;
-  /** What the guest was charged for this transfer, in cents (null: price confirmed by the team). */
+  /** Gross transfer price for this leg before promo discount (null: price confirmed by the team). */
   unitCents: number | null;
+  /** Net payable for this leg after any promo discount (0 when 100% discounted). */
+  netCents: number | null;
   /** "Arrival transfer: Calgary Airport (YYC) to Fairmont Banff Springs, flight 2027-06-19 14:30, 4 guests." */
   description: string;
 }
@@ -270,11 +291,23 @@ export function transferLegs(priceSnapshot: unknown): TransferLeg[] {
   const legs: TransferLeg[] = [];
   const people = `${guests} guest${guests === 1 ? "" : "s"}${t.flightNumbers ? `, flight ${t.flightNumbers}` : ""}`;
   if (needsArrival(type) && t.arrivalDate && t.arrivalTime) {
-    legs.push({ leg: "ARRIVAL", area: t.area, date: t.arrivalDate, time: t.arrivalTime, from: t.from, to: t.to, guests, unitCents, description: `Arrival transfer: ${t.from} to ${t.to}, flight lands ${t.arrivalDate} ${t.arrivalTime}, ${people}.` });
+    legs.push({ leg: "ARRIVAL", area: t.area, date: t.arrivalDate, time: t.arrivalTime, from: t.from, to: t.to, guests, unitCents, netCents: unitCents, description: `Arrival transfer: ${t.from} to ${t.to}, flight lands ${t.arrivalDate} ${t.arrivalTime}, ${people}.` });
   }
   if (needsDeparture(type) && t.departureDate && t.departureTime) {
     const { from, to } = departureRoute({ ...t, type });
-    legs.push({ leg: "DEPARTURE", area: t.area, date: t.departureDate, time: t.departureTime, from, to, guests, unitCents, description: `Departure transfer: ${from} to ${to}, flight leaves ${t.departureDate} ${t.departureTime}, ${people}.` });
+    legs.push({ leg: "DEPARTURE", area: t.area, date: t.departureDate, time: t.departureTime, from, to, guests, unitCents, netCents: unitCents, description: `Departure transfer: ${from} to ${to}, flight leaves ${t.departureDate} ${t.departureTime}, ${people}.` });
+  }
+  if (unitCents != null && legs.length > 0 && t.discountCents && t.discountCents > 0) {
+    const grossTotal = unitCents * legs.length;
+    const netTotal = Math.max(0, grossTotal - Math.min(t.discountCents, grossTotal));
+    if (legs.length === 1) {
+      legs[0]!.netCents = netTotal;
+    } else {
+      const first = Math.floor(netTotal / legs.length);
+      legs.forEach((l, idx) => {
+        l.netCents = idx === 0 ? first : netTotal - first;
+      });
+    }
   }
   return legs;
 }

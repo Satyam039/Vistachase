@@ -29,6 +29,9 @@ export function homeForRole(role: string | undefined | null): string {
 /** Admin pages operators and dispatchers can't open. */
 export const ADMIN_ONLY_PATHS = ["/admin/partners", "/admin/affiliates", "/admin/staff", "/admin/roles", "/admin/audit", "/admin/security"];
 
+/** Admin pages restricted to ADMIN and OPERATOR (dispatchers cannot open). */
+export const MANAGER_ONLY_PATHS = ["/admin/reports", "/admin/promo-codes"];
+
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
 /** The area a path belongs to, or null for public pages (and the areas' own sign-in pages). */
@@ -65,7 +68,10 @@ export function mayOpen(role: string | undefined | null, path: string): boolean 
     return role === "CUSTOMER";
   }
   if (portalFor(role) !== area) return false;
-  if (area === "admin" && role !== "ADMIN") return !ADMIN_ONLY_PATHS.some((p) => under(path, p));
+  if (area === "admin" && role !== "ADMIN") {
+    if (ADMIN_ONLY_PATHS.some((p) => under(path, p))) return false;
+    if (role !== "OPERATOR" && MANAGER_ONLY_PATHS.some((p) => under(path, p))) return false;
+  }
   return true;
 }
 

@@ -409,7 +409,7 @@ export function BookingCheckoutClient({
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
   };
   const [promoCodeInput, setPromoCodeInput] = useState("");
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; percent: number; amountOff: number; message: string; partner: boolean } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{ code: string; percent: number; amountOff: number; appliesToTours: boolean; appliesToAirportTransfer: boolean; message: string; partner: boolean } | null>(null);
   const [promoError, setPromoError] = useState("");
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
 
@@ -431,6 +431,8 @@ export function BookingCheckoutClient({
           code: data.promoCode,
           percent: Number(data.discountPercent) || 0,
           amountOff: Number(data.amountOff) || 0,
+          appliesToTours: data.appliesToTours !== false,
+          appliesToAirportTransfer: data.appliesToAirportTransfer !== false,
           message: data.message || `Code ${data.promoCode} applied.`,
           partner: Boolean(data.isPartnerVoucher),
         });
@@ -685,17 +687,17 @@ export function BookingCheckoutClient({
     .join(" + ");
   // Same rounding as the server (whole cents). No sales tax is added.
   // A fixed-amount code takes off at most the fare.
-  const discount = !appliedPromo
+  const discount = !appliedPromo || !appliedPromo.appliesToTours
     ? 0
     : appliedPromo.amountOff > 0
       ? round2(Math.min(appliedPromo.amountOff, fareSubtotal))
       : round2(fareSubtotal * (appliedPromo.percent / 100));
   const promoTag = appliedPromo ? (appliedPromo.amountOff > 0 ? `−${money(appliedPromo.amountOff)}` : `−${appliedPromo.percent}%`) : "";
   // Airport transfer (private tours): the doc's both-ways price. The promo code comes off it too
-  // (owner, 2026-11-27), as the server does: a percent code the same percent, a fixed amount what's left.
+  // when AIRPORT_TRANSFER is in scope (owner, 2026-11-27).
   const transferPrice = airport ? airportTransferPrice(airportTransfer, adults + children + infants, transferPrices) : null;
   const transferDiscount =
-    !appliedPromo || transferPrice == null
+    !appliedPromo || !appliedPromo.appliesToAirportTransfer || transferPrice == null
       ? 0
       : appliedPromo.amountOff > 0
         ? round2(Math.max(0, Math.min(appliedPromo.amountOff - discount, transferPrice)))
@@ -1215,9 +1217,11 @@ export function BookingCheckoutClient({
   );
 
   const continueLabel = isLastStep
-    ? stripeConfigured
-      ? `Continue to payment · ${money(dueNow)}`
-      : `Complete booking · ${money(dueNow)}`
+    ? dueNow <= 0
+      ? `Confirm free booking · ${money(0)}`
+      : stripeConfigured
+        ? `Continue to payment · ${money(dueNow)}`
+        : `Complete booking · ${money(dueNow)}`
     : step === 1 && !holdToken
       ? "Hold my seats & continue"
       : "Continue";
@@ -1854,6 +1858,13 @@ export function BookingCheckoutClient({
                                 />
                               )}
                             </Card>
+                          ) : dueNow <= 0 ? (
+                            <Banner
+                              status="info"
+                              icon={<Icon icon={CreditCard} size="sm" />}
+                              title="No payment required"
+                              description="Your promo code covers the full amount due. Confirm below to receive your instant voucher."
+                            />
                           ) : stripeConfigured ? (
                             <Banner
                               status="info"
