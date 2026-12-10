@@ -140,8 +140,18 @@ export async function generateMetadata(): Promise<Metadata> {
   const [metadata, config] = await Promise.all([withSeo("/", baseMetadata), getSiteConfig()]);
   const tokens = [GOOGLE_SITE_VERIFICATION];
   if (config?.verification && config.verification !== GOOGLE_SITE_VERIFICATION) tokens.push(config.verification);
-  return { ...metadata, verification: { google: tokens.length === 1 ? tokens[0] : tokens } };
+  return {
+    ...metadata,
+    verification: {
+      google: tokens.length === 1 ? tokens[0] : tokens,
+      // Google Business Profile website check, rendered as its own <meta name> beside the Search Console tag.
+      other: { "business-profile-verification": BUSINESS_PROFILE_VERIFICATION },
+    },
+  };
 }
+
+/** Google Business Profile "Verify website" token (owner, 2026-12-10). */
+const BUSINESS_PROFILE_VERIFICATION = "JY_UFKgQeAlz-G68BuV_7Y3xM2JwjOfhd_tw8awh3pY";
 
 /** Search Console ownership token for https://www.vistachase.com/ (same as the old Webflow tag). */
 const GOOGLE_SITE_VERIFICATION = "isQ3svDyWBUc7wL57wZAC-aZ5_yT-QXBS0eMwJU9jvk";
