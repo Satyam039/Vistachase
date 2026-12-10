@@ -32,6 +32,7 @@ const GROUPS: { heading: string; links: FooterLink[] }[] = [
     links: [
       { label: "Shared tours", href: "/shared-tours" },
       { label: "Private tours", href: "/private-tours" },
+      { label: "Customize your itinerary", href: "/customise-your-itinerary" },
       { label: "Moraine Lake shuttles", href: "/shuttles" },
       { label: "Multi-Day Journeys", href: "/multi-day-tour-package-for-banff" },
       { label: "Banff activity tickets", href: "/banff-activity-tickets" },

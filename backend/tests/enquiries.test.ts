@@ -14,6 +14,47 @@ beforeAll(async () => {
   server = createApp().listen(0);
   await new Promise<void>((resolve) => server.once("listening", () => resolve()));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  it("stores a Customize your itinerary request with the guest's picks (owner 2026-12-10)", async () => {
+    const res = await post({
+      name: "Test Guest",
+      email: "custom@example.com",
+      phone: "+1 4035550100",
+      tourSlug: "private",
+      guests: 4,
+      date: "2027-07-14",
+      toDate: "2027-07-16",
+      stayingIn: "Canmore",
+      message: "Please plan a custom itinerary for us.",
+      customItinerary: {
+        places: ["Moraine Lake", "Emerald Lake (Yoho)", "Columbia Icefield"],
+        activities: ["Columbia Icefield Skywalk"],
+        days: 3,
+        pace: "relaxed",
+        occasion: "Anniversary",
+        nationality: "India",
+      },
+    });
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    const saved = await prisma.enquiry.findUniqueOrThrow({ where: { id } });
+    expect(saved.message).toContain("Service: Custom itinerary");
+    expect(saved.message).toContain("Places: Moraine Lake, Emerald Lake (Yoho), Columbia Icefield");
+    expect(saved.message).toContain("Tour days: 3");
+    expect(saved.message).toContain("Pace: Relaxed");
+    expect(saved.message).toContain("Occasion: Anniversary");
+    expect(saved.message).toContain("Trip dates: from 2027-07-14 to 2027-07-16");
+    expect(saved.message.endsWith("Please plan a custom itinerary for us.")).toBe(true);
+  });
+
+  it("refuses a custom itinerary with no places or an unknown place", async () => {
+    const base = { name: "Test Guest", email: "custom2@example.com", guests: 2, date: "2027-07-14", message: "Custom trip please." };
+    const none = await post({ ...base, customItinerary: { places: [], days: 1, pace: "balanced" } });
+    expect(none.status).toBe(400);
+    expect(((await none.json()) as { fields: Record<string, unknown> }).fields).toHaveProperty("customItinerary");
+    const unknown = await post({ ...base, customItinerary: { places: ["Hogwarts"], days: 1, pace: "balanced" } });
+    expect(unknown.status).toBe(400);
+  });
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 

@@ -2,6 +2,7 @@ import { staffInbox } from "@/lib/email/staff-inbox";
 import prisma from "@/lib/db/prisma";
 import { getEmailProvider } from "@/lib/email/email.provider";
 import { dateOnly } from "@/lib/utils/time";
+import { type CustomItinerary, customItineraryLines } from "@/modules/enquiries/custom-itinerary";
 
 export interface EnquiryInput {
   name: string;
@@ -15,18 +16,22 @@ export interface EnquiryInput {
   /** Contact form "We Are Staying In" (modules/enquiries/staying-in.ts). */
   stayingIn?: string;
   message: string;
+  /** "Customize your itinerary" picks; written above the message for staff. */
+  customItinerary?: CustomItinerary;
 }
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Saves an enquiry and emails the team (reply-to the guest). The record is kept even if email fails. */
-export async function createEnquiry({ toDate, ...input }: EnquiryInput) {
+export async function createEnquiry({ toDate, customItinerary, ...input }: EnquiryInput) {
+  const custom = customItinerary ? customItineraryLines(customItinerary) : [];
+  const header = [...custom, ...(input.date && toDate ? [`Trip dates: from ${input.date} to ${toDate}`] : [])];
   const tour = input.tourSlug ? await prisma.tour.findUnique({ where: { slug: input.tourSlug }, select: { title: true } }) : null;
   const enquiry = await prisma.enquiry.create({
     data: {
       ...input,
       // Staff see the To date in Admin → Enquiries too: the record has one date column (the From date).
-      message: input.date && toDate ? `Trip dates: from ${input.date} to ${toDate}\n\n${input.message}` : input.message,
+      message: header.length ? `${header.join("\n")}\n\n${input.message}` : input.message,
       tourSlug: tour ? input.tourSlug : undefined,
       date: input.date ? dateOnly(input.date) : undefined,
     },
@@ -40,6 +45,7 @@ export async function createEnquiry({ toDate, ...input }: EnquiryInput) {
     input.date && toDate ? `Trip dates: from ${input.date} to ${toDate}` : input.date ? `Preferred date: ${input.date}` : null,
     input.guests ? `Guests: ${input.guests}` : null,
     input.stayingIn ? `Staying in: ${input.stayingIn}` : null,
+    ...custom,
     "",
     input.message,
   ].filter((l): l is string => l !== null);
@@ -47,7 +53,7 @@ export async function createEnquiry({ toDate, ...input }: EnquiryInput) {
   const emailResult = await getEmailProvider()
     .sendEmail({
       to: staffInbox(process.env.ENQUIRIES_TO),
-      subject: `${tour ? `Tour request: ${tour.title}` : "Website enquiry"} from ${input.name}`,
+      subject: `${customItinerary ? "Custom itinerary request" : tour ? `Tour request: ${tour.title}` : "Website enquiry"} from ${input.name}`,
       text: lines.join("\n"),
       html: `<p>${lines.map(escape).join("<br>")}</p>`,
     })

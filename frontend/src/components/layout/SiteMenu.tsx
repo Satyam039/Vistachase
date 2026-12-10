@@ -28,6 +28,7 @@ export const MENU_SECTIONS: MenuSection[] = [
     links: [
       { title: "Shared tours", description: "Small groups, our best-sellers", href: "/shared-tours" },
       { title: "Private tours", description: "Your own vehicle and guide, your pace", href: "/private-tours" },
+      { title: "Customize your itinerary", description: "Pick your places, dates and pace", href: "/customise-your-itinerary" },
       { title: "Shuttles", description: "Moraine Lake & Lake Louise Shuttle", href: "/shuttles" },
       { title: "Multi-Day Journeys", description: "Two, three and four-day Rockies itineraries", href: "/multi-day-tour-package-for-banff" },
       { title: "Banff activity tickets", description: "Gondola, Icefield, lake cruises", href: "/banff-activity-tickets" },

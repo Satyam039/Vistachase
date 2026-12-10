@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createEnquiry } from "@/modules/enquiries/enquiry.repository";
 import { BANFF_ELITE_FAILURE_MESSAGE, BANFF_ELITE_SUCCESS_MESSAGE, banffEliteSchema, processBanffEliteEnquiry } from "@/modules/enquiries/banff-elite-enquiry";
 import { STAYING_IN_OPTIONS } from "@/modules/enquiries/staying-in";
+import { customItinerarySchema } from "@/modules/enquiries/custom-itinerary";
 import {
   enquiryDateErrors,
   formTokenProblem,
@@ -40,6 +41,8 @@ const schema = z.object({
   // older pages and other callers keep working; the contact form asks for it.
   stayingIn: z.enum(STAYING_IN_OPTIONS).optional().or(z.literal("")),
   message: z.string().trim().min(5).max(4000),
+  // "Customize your itinerary" page: places, activities, days and pace the guest picked.
+  customItinerary: customItinerarySchema.optional(),
   // Honeypot: real visitors never see or fill this field.
   website: z.string().max(500).optional(),
   // Signed when the form loads (GET /api/enquiries/form-token); proves a person had the form open.
@@ -64,7 +67,7 @@ router.get("/form-token", rateLimitMiddleware("enquiry_token", { maxRequests: 60
   res.json({ success: true, token: issueFormToken(), turnstile: turnstileEnabled() });
 });
 
-// POST /api/enquiries: contact form and "Request this tour".
+// POST /api/enquiries: contact form, "Request this tour" and "Customize your itinerary".
 router.post("/", rateLimitMiddleware("enquiry_create", { maxRequests: 5, windowSeconds: 600 }), async (req, res) => {
   const key = req.ip ?? "unknown";
   const now = Date.now();
