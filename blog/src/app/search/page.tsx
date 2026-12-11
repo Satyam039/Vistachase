@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { ArticleGridSkeleton } from "@/components/ArticleGridSkeleton";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { GuideFilterClient } from "@/components/GuideFilterClient";
+import { toCardArticle } from "@/lib/article-queries";
+import { getPublishedArticles } from "@/lib/content-store";
 
 export const metadata: Metadata = {
   title: "Search Guides & Destinations",
@@ -12,7 +14,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function SearchPage() {
+export default async function SearchPage() {
+  const articles = await getPublishedArticles();
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Search" }]} />
@@ -31,7 +34,7 @@ export default function SearchPage() {
 
       <div className="mt-8">
         <Suspense fallback={<ArticleGridSkeleton count={6} />}>
-          <GuideFilterClient />
+          <GuideFilterClient articles={articles.map(toCardArticle)} />
         </Suspense>
       </div>
     </div>

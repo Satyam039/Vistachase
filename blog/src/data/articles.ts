@@ -1,6 +1,11 @@
-import type { Article, CategorySlug, DestinationSlug, Season } from "@/lib/types";
+import type { Article } from "@/lib/types";
 
-export const ARTICLES: Article[] = [
+/**
+ * Built-in posts. They seed the admin content store the first time the site runs;
+ * after that, posts are read from and saved to the store (src/lib/content-store.ts).
+ */
+
+export const SEED_ARTICLES: Article[] = [
   {
     slug: "moraine-lake-access-rules-and-shuttle-guide",
     title: "Moraine Lake Access Rules: Shuttles, Transit & Morning Logistics",
@@ -840,69 +845,3 @@ export const ARTICLES: Article[] = [
     ],
   },
 ];
-
-export function getArticleBySlug(slug: string): Article | undefined {
-  return ARTICLES.find((article) => article.slug === slug);
-}
-
-export function getArticlesByCategory(category: CategorySlug): Article[] {
-  return ARTICLES.filter((article) => article.category === category).sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
-}
-
-export function getArticlesByDestination(destination: DestinationSlug): Article[] {
-  return ARTICLES.filter((article) => article.destination === destination).sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
-}
-
-export function filterArticles(params: {
-  q?: string;
-  category?: CategorySlug | "all";
-  destination?: DestinationSlug | "all";
-  season?: Season | "all";
-}): Article[] {
-  const query = (params.q ?? "").trim().toLowerCase();
-  return ARTICLES.filter((article) => {
-    if (params.category && params.category !== "all" && article.category !== params.category) {
-      return false;
-    }
-    if (params.destination && params.destination !== "all" && article.destination !== params.destination) {
-      return false;
-    }
-    if (params.season && params.season !== "all" && article.season !== params.season) {
-      return false;
-    }
-    if (query) {
-      const haystack = [
-        article.title,
-        article.excerpt,
-        article.kicker,
-        article.destination,
-        article.category,
-        ...article.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(query)) return false;
-    }
-    return true;
-  }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-}
-
-export function getRelatedArticles(article: Article, limit = 3): Article[] {
-  const scored = ARTICLES.filter((candidate) => candidate.slug !== article.slug).map((candidate) => {
-    let score = 0;
-    if (candidate.destination === article.destination) score += 3;
-    if (candidate.category === article.category) score += 2;
-    if (candidate.season === article.season) score += 1;
-    const sharedTags = candidate.tags.filter((t) => article.tags.includes(t)).length;
-    score += sharedTags;
-    return { candidate, score };
-  });
-  return scored
-    .sort((a, b) => b.score - a.score || b.candidate.updatedAt.localeCompare(a.candidate.updatedAt))
-    .slice(0, limit)
-    .map((x) => x.candidate);
-}

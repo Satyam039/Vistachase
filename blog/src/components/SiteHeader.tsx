@@ -8,7 +8,7 @@ import { Menu, Moon, Search, Sun, X } from "lucide-react";
 import { CATEGORIES } from "@/data/categories";
 import { useTheme } from "@/components/ThemeProvider";
 
-export function SiteHeader() {
+export function SiteHeader({ siteName, tagline }: { siteName: string; tagline: string }) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -32,6 +32,9 @@ export function SiteHeader() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [menuOpen]);
 
+  // The admin panel has its own header.
+  if (pathname.startsWith("/admin")) return null;
+
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-canvas/95 backdrop-blur-sm">
       <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-3 sm:gap-4 sm:px-6 lg:px-8">
@@ -52,11 +55,13 @@ export function SiteHeader() {
 
         <Link href="/" className="flex min-w-0 flex-col items-center text-center leading-tight">
           <span className="whitespace-nowrap text-base font-semibold uppercase tracking-[0.06em] text-ink sm:text-xl sm:tracking-[0.1em] lg:text-2xl">
-            Tourism Banff
+            {siteName}
           </span>
-          <span className="mt-0.5 whitespace-nowrap text-[10px] text-ink-muted sm:text-xs">
-            Independent Rockies Travel Guide
-          </span>
+          {tagline && (
+            <span className="mt-0.5 whitespace-nowrap text-[10px] text-ink-muted sm:text-xs">
+              {tagline}
+            </span>
+          )}
         </Link>
 
         <div className="flex items-center justify-end gap-1 sm:gap-2">
@@ -101,7 +106,7 @@ export function SiteHeader() {
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
               <span className="text-base font-semibold uppercase tracking-[0.08em] text-ink">
-                Tourism Banff
+                {siteName}
               </span>
               <button
                 ref={closeButtonRef}

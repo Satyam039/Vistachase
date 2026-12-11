@@ -3,7 +3,7 @@ import { Calendar, ExternalLink, Info } from "lucide-react";
 import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { OfferCard } from "@/components/OfferCard";
-import { ARTICLES } from "@/data/articles";
+import { getPublishedArticles } from "@/lib/content-store";
 import { OFFERS } from "@/data/offers";
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/events/calgary/2027" },
 };
 
-export default function Calgary2027Page() {
+export default async function Calgary2027Page() {
   const relevantSlugs = new Set([
     "calgary-2027-rockies-conference-travel-guide",
     "five-day-banff-yoho-and-jasper-itinerary",
@@ -22,7 +22,7 @@ export default function Calgary2027Page() {
     "banff-parking-rules-and-intercept-lots",
     "banff-packing-checklist-all-seasons",
   ]);
-  const guides = ARTICLES.filter((a) => relevantSlugs.has(a.slug));
+  const guides = (await getPublishedArticles()).filter((a) => relevantSlugs.has(a.slug));
   const transferOffer = OFFERS.find((o) => o.id === "banff-elite-private-charter");
 
   return (

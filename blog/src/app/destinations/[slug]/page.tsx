@@ -6,7 +6,8 @@ import { AlertTriangle, ExternalLink } from "lucide-react";
 import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { OfferCard } from "@/components/OfferCard";
-import { getArticlesByDestination } from "@/data/articles";
+import { articlesByDestination } from "@/lib/article-queries";
+import { getPublishedArticles } from "@/lib/content-store";
 import { DESTINATIONS, getDestination } from "@/data/destinations";
 import { OFFERS } from "@/data/offers";
 
@@ -38,7 +39,7 @@ export default async function DestinationHubPage({
   const dest = getDestination(slug);
   if (!dest) notFound();
 
-  const articles = getArticlesByDestination(dest.slug);
+  const articles = articlesByDestination(await getPublishedArticles(), dest.slug);
   const offers = OFFERS.filter((o) => o.destination === dest.slug).slice(0, 2);
 
   return (

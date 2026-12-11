@@ -6,6 +6,10 @@ const nextConfig = {
   outputFileTracingRoot: path.dirname(fileURLToPath(import.meta.url)),
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // Admin picture uploads (up to 8 MB) go through server actions.
+    serverActions: { bodySizeLimit: "9mb" },
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [],

@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
-import { ARTICLES } from "@/data/articles";
+import { getPublishedArticles } from "@/lib/content-store";
 import { DESTINATIONS } from "@/data/destinations";
 
 const BASE = "https://tourismbanff.com";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const ARTICLES = await getPublishedArticles();
   const staticRoutes = [
     "",
     "/destinations",
