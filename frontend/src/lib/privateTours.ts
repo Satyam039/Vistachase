@@ -449,6 +449,14 @@ export const PRIVATE_OTHER_WAYS = [
     image: "/media/photos/moraine-lake-perfect-reflection.webp",
   },
   {
+    key: "custom",
+    title: "Customize Your Itinerary",
+    description: "Pick your places, dates and pace. We send a private day-by-day plan and one price for your group.",
+    cta: "Build Your Trip",
+    href: "/customise-your-itinerary",
+    image: "/media/photos/emerald-lake-misty.webp",
+  },
+  {
     key: "banff-elite",
     title: "Bespoke by Banff Elite",
     description: "A premium journey shaped around your dates, interests and pace, with premium vehicles and personalised planning.",
