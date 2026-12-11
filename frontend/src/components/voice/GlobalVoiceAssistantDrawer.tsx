@@ -12,8 +12,11 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
+import { ConciergeErrorBoundary, REOPEN_CONCIERGE_KEY } from "./ConciergeErrorBoundary";
 
 const loadChat = () => import("./ConciergeChat");
+// Warm-up only: a failure here (e.g. old build) is handled when the chat actually opens.
+const preloadChat = () => void loadChat().catch(() => undefined);
 const ConciergeChat = dynamic(() => loadChat().then((m) => m.ConciergeChat), {
   ssr: false,
   loading: () => (
@@ -32,6 +35,18 @@ export function GlobalVoiceAssistantDrawer() {
 
   // Close on route change (e.g. a link inside the chat).
   useEffect(() => setOpen(false), [pathname]);
+
+  // The page reloaded because the chat's code was from an older deploy: open the chat again.
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(REOPEN_CONCIERGE_KEY)) {
+        window.sessionStorage.removeItem(REOPEN_CONCIERGE_KEY);
+        setOpen(true);
+      }
+    } catch {
+      // Storage blocked: nothing to reopen.
+    }
+  }, []);
 
   // Listen for programmatic open events (e.g. Banff Elite "Request Personalised Tours")
   useEffect(() => {
@@ -98,8 +113,8 @@ export function GlobalVoiceAssistantDrawer() {
         ref={launcher}
         type="button"
         onClick={() => setOpen(true)}
-        onPointerEnter={() => void loadChat()}
-        onFocus={() => void loadChat()}
+        onPointerEnter={preloadChat}
+        onFocus={preloadChat}
         aria-haspopup="dialog"
         aria-expanded={open}
         className={`vc-concierge-fab fixed bottom-[calc(1.5rem+var(--vc-bottom-bar-h,0px))] right-6 z-40 inline-flex h-14 items-center gap-2.5 rounded-full bg-obsidian-900 pl-2 pr-5 text-white shadow-[0_18px_40px_-16px_rgba(12,31,33,0.7)] ring-1 ring-white/10 transition-transform duration-300 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-summit-500 ${
@@ -122,7 +137,9 @@ export function GlobalVoiceAssistantDrawer() {
             aria-label="Vista Chase AI concierge"
             className="relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[0_30px_80px_-20px_rgba(12,31,33,0.45)] sm:max-w-[440px] sm:rounded-none sm:ring-1 sm:ring-obsidian-900/10 motion-safe:animate-[fadeUp_350ms_ease-out]"
           >
-            <ConciergeChat variant="panel" onClose={close} initialPrompt={initialPrompt || undefined} />
+            <ConciergeErrorBoundary onClose={close}>
+              <ConciergeChat variant="panel" onClose={close} initialPrompt={initialPrompt || undefined} />
+            </ConciergeErrorBoundary>
           </div>
         </div>
       )}
