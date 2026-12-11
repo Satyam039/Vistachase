@@ -141,7 +141,9 @@ describe("voucher PDF", () => {
     const body = res.body as Buffer;
     expect(body.subarray(0, 5).toString()).toBe("%PDF-");
     const doc = await PDFDocument.load(body);
-    expect(doc.getPageCount()).toBe(1);
+    // The receipt page, then the voucher (its "On the day" notes go on a third page when the itinerary is long).
+    expect(doc.getPageCount()).toBeGreaterThanOrEqual(2);
+    expect(doc.getPageCount()).toBeLessThanOrEqual(3);
     expect(doc.getTitle()).toContain(booking.bookingReference);
   });
 

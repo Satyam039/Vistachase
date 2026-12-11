@@ -69,8 +69,9 @@ describe("confirmation email", () => {
     expect(email.attachments?.[0].filename).toBe(`Vista-Chase-itinerary-${ref}.pdf`);
     expect(email.attachments?.[0].content.subarray(0, 4).toString()).toBe("%PDF");
     // The tour's full current itinerary (timeline, stop by stop, good to know) and the check-in QR
-    // code: one page, or two when the itinerary is long (owner, 2026-11-14: complete itineraries).
-    expect(await pages(email)).toBeLessThanOrEqual(2);
+    // code: one page, or two when the itinerary is long (owner, 2026-11-14: complete itineraries),
+    // after the receipt page (owner, 2026-12-10).
+    expect(await pages(email)).toBeLessThanOrEqual(3);
 
     // The website's name for the tour, not the older database title.
     expect(email.html).toContain("SHARED - BANFF &amp; YOHO DISCOVERY");
@@ -160,7 +161,7 @@ describe("multi-day trips", () => {
     expect(email.text).toContain("Day 2:");
     expect(email.text).toContain(ref2);
     if (process.env.SAVE_ITINERARY_PDF) (await import("node:fs")).writeFileSync(process.env.SAVE_ITINERARY_PDF, email.attachments![0].content);
-    expect(await pages(email)).toBeLessThanOrEqual(2); // both days with their steps and QR codes, no separate voucher pages
+    expect(await pages(email)).toBeLessThanOrEqual(3); // receipt, then both days with their steps and QR codes, no separate voucher pages
 
     const day2 = await prisma.booking.findUniqueOrThrow({ where: { bookingReference: ref2 } });
     expect(tripOf(day2.priceSnapshot, ref2)).toMatchObject({ reference: ref1, day: 2, days: 2 });
@@ -185,7 +186,7 @@ describe("multi-day trips", () => {
     expect(confirmations()).toHaveLength(1);
     expect(confirmations()[0].subject).toContain(refs[1]); // Day 1 = July 1
     expect(confirmations()[0].text).toContain("Day 3:");
-    expect(await pages(confirmations()[0])).toBeLessThanOrEqual(3); // all three days with their QR codes, no separate voucher pages
+    expect(await pages(confirmations()[0])).toBeLessThanOrEqual(4); // receipt, then all three days with their QR codes, no separate voucher pages
 
     const res = await request(createApp()).get("/api/bookings").query({ ref: refs[2], t: signBookingLink(refs[2], "voucher") });
     expect(res.status).toBe(200);

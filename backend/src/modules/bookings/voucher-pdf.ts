@@ -2,6 +2,7 @@
 // relies on the browser's print dialog, which in-app browsers (Gmail, WhatsApp, Instagram) don't
 // have, so guests got nothing they could open. This file is built on the server with pdf-lib's
 // standard fonts: one A4 page, the QR code staff scan at check-in, and the facts the guide needs.
+// Both PDFs open with a receipt page (receipt-pdf.ts: tour, times, price breakdown, payment).
 
 import { airportTransferSummary } from "@/modules/bookings/airport-transfer";
 import { activitiesSummary } from "@/modules/bookings/package-activities";
@@ -18,6 +19,7 @@ import type { getBookingByReference } from "@/modules/bookings/booking.repositor
 import { bookingItinerary, experienceTitle } from "@/modules/bookings/tour-itinerary";
 import { resolveShuttlePickupTime } from "@/modules/shuttles/shuttle-timing";
 import { clockRange, shuttleDepartureForTime } from "@site/shuttleSchedule";
+import { insertReceiptPage } from "@/modules/bookings/receipt-pdf";
 
 function formatAlbertaDeadline(date: Date, departureTime: Date | null, cutoffHours: number): string {
   const startsAt = getMountainTimeInstant(date, departureTime ?? new Date("1970-01-01T08:00:00Z"));
@@ -132,6 +134,7 @@ export async function voucherPdf(booking: VoucherBooking): Promise<Uint8Array> {
   pdf.setAuthor("Vista Chase");
   pdf.setCreator("vistachase.com");
   await addVoucherPage(pdf, booking);
+  await insertReceiptPage(pdf, [booking], null);
   return pdf.save();
 }
 
@@ -143,7 +146,7 @@ export async function voucherPdf(booking: VoucherBooking): Promise<Uint8Array> {
 export async function addVoucherPage(pdf: PDFDocument, booking: VoucherBooking, dayLabel?: string, options: { itinerary?: boolean } = {}) {
   const departure = booking.tourDeparture;
   const title = experienceTitle(departure);
-  const page: PDFPage = pdf.addPage([595.28, 841.89]); // A4
+  let page: PDFPage = pdf.addPage([595.28, 841.89]); // A4
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const { width, height } = page.getSize();
@@ -352,6 +355,13 @@ export async function addVoucherPage(pdf: PDFDocument, booking: VoucherBooking, 
     y -= 16;
   }
 
+  // A very long itinerary can leave no room for "On the day" above the footer: it goes on a new page.
+  if (y < 150) {
+    text(`Issued ${new Date().toISOString().slice(0, 10)} - vistachase.com`, margin, 32, 8, regular, MUTED);
+    page = pdf.addPage([595.28, 841.89]);
+    drawBand(page, await emblemFor(pdf), bold, regular, `Canadian Rockies tours & shuttles - ${booking.bookingReference} (continued)`, margin);
+    y = height - 130;
+  }
   rule();
   text("On the day", margin, y, 11, bold);
   y -= 16;
@@ -371,7 +381,7 @@ export async function addVoucherPage(pdf: PDFDocument, booking: VoucherBooking, 
 }
 
 /**
- * The PDF attached to the confirmation email: one page with the reference, booking date, guest,
+ * The PDF attached to the confirmation email: a receipt page first (receipt-pdf.ts), then one page with the reference, booking date, guest,
  * every day of the trip with times, pickup and itinerary, payment, contact, and each day's
  * check-in QR code. A single booking always fits one page; a long multi-day trip continues on a
  * second page only when it can't fit.
@@ -483,13 +493,14 @@ export async function itineraryPdf(bookings: VoucherBooking[], trip: { title: st
       ? `${lead.specialRequests} (requires advance team confirmation)`
       : "None requested (complimentary child seats/boosters require advance confirmation)",
   );
-  const firstStart = bookings.reduce((min, b) => {
-    const t = getMountainTimeInstant(b.tourDeparture.date, b.tourDeparture.departureTime ?? new Date("1970-01-01T08:00:00Z")).getTime();
-    return t < min ? t : min;
-  }, Infinity);
-  if (Number.isFinite(firstStart)) {
+  // The earliest day's stored date and time (passing the instant itself read it as UTC wall time).
+  const first = bookings.reduce<VoucherBooking | null>((min, b) => {
+    const at = (x: VoucherBooking) => getMountainTimeInstant(x.tourDeparture.date, x.tourDeparture.departureTime ?? new Date("1970-01-01T08:00:00Z")).getTime();
+    return !min || at(b) < at(min) ? b : min;
+  }, null);
+  if (first) {
     const terms = cancellationTerms(lead.tourDeparture.tour?.category, bookings.length > 1 && lead.tourDeparture.tour?.category === "PRIVATE");
-    row("Free cancel until", formatAlbertaDeadline(new Date(firstStart), new Date(firstStart), terms.cutoffHours));
+    row("Free cancel until", formatAlbertaDeadline(first.tourDeparture.date, first.tourDeparture.departureTime, terms.cutoffHours));
   }
 
   rule();
@@ -650,5 +661,6 @@ export async function itineraryPdf(bookings: VoucherBooking[], trip: { title: st
   text("Need help?", margin, y, 10, bold);
   text("+1 (825) 734-9456 (6 a.m. - 9 p.m. MT)   support@vistachase.com", margin + bold.widthOfTextAtSize("Need help?  ", 10), y, 10, regular, MUTED);
   for (const p of pdf.getPages()) p.drawText(safe(`Issued ${new Date().toISOString().slice(0, 10)} - vistachase.com`), { x: margin, y: 32, size: 8, font: regular, color: MUTED });
+  await insertReceiptPage(pdf, bookings, trip);
   return pdf.save();
 }
