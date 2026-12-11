@@ -15,4 +15,4 @@ Standalone Next.js editorial publication (`tourismbanff.com`) synthesized from `
 - **Error:** Custom `not-found.tsx` and `error.tsx` recovery UI with search and main hub navigation.
 - **Partial:** Articles without partner offers or <2 headings omit optional TOC/offer panels cleanly (empty ad slots hidden).
 - **Success:** Filterable results counter, active filter chips, and persisted theme toggle announcement.
-- **Permission:** `not-applicable` — public read-only editorial publication with no authenticated or gated routes.
+- **Permission:** Public pages are read-only. `/admin` (posts, pictures, site settings) needs the admin sign-in; see `ADMIN.md`.

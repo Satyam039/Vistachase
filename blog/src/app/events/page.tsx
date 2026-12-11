@@ -4,7 +4,8 @@ import { ArrowRight, Calendar, ExternalLink } from "lucide-react";
 import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { SearchBar } from "@/components/SearchBar";
-import { getArticlesByCategory } from "@/data/articles";
+import { articlesByCategory } from "@/lib/article-queries";
+import { getPublishedArticles } from "@/lib/content-store";
 
 export const metadata: Metadata = {
   title: "Events & Calgary 2027 Planning",
@@ -13,8 +14,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/events" },
 };
 
-export default function EventsPage() {
-  const articles = getArticlesByCategory("events");
+export default async function EventsPage() {
+  const articles = articlesByCategory(await getPublishedArticles(), "events");
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">

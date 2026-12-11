@@ -6,8 +6,8 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { ArticleCard } from "@/components/ArticleCard";
 import { CATEGORIES } from "@/data/categories";
 import { DESTINATIONS } from "@/data/destinations";
-import { filterArticles } from "@/data/articles";
-import type { CategorySlug, DestinationSlug, Season } from "@/lib/types";
+import { filterArticles } from "@/lib/article-queries";
+import type { Article, CategorySlug, DestinationSlug, Season } from "@/lib/types";
 
 const SEASONS: { value: Season | "all"; label: string }[] = [
   { value: "all", label: "All seasons" },
@@ -18,10 +18,12 @@ const SEASONS: { value: Season | "all"; label: string }[] = [
 ];
 
 export function GuideFilterClient({
+  articles,
   fixedCategory,
   showQueryInput = true,
   initialQuery = "",
 }: {
+  articles: Article[];
   fixedCategory?: CategorySlug;
   showQueryInput?: boolean;
   initialQuery?: string;
@@ -74,8 +76,8 @@ export function GuideFilterClient({
   }
 
   const results = useMemo(
-    () => filterArticles({ q, category, destination, season }),
-    [q, category, destination, season],
+    () => filterArticles(articles, { q, category, destination, season }),
+    [articles, q, category, destination, season],
   );
 
   const activeFilterCount =

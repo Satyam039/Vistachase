@@ -5,7 +5,8 @@ import { ArrowRight } from "lucide-react";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { SearchBar } from "@/components/SearchBar";
 import { DESTINATIONS } from "@/data/destinations";
-import { getArticlesByDestination } from "@/data/articles";
+import { articlesByDestination } from "@/lib/article-queries";
+import { getPublishedArticles } from "@/lib/content-store";
 
 export const metadata: Metadata = {
   title: "Destinations — Parks, Lakes & Mountain Towns",
@@ -14,7 +15,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/destinations" },
 };
 
-export default function DestinationsPage() {
+export default async function DestinationsPage() {
+  const published = await getPublishedArticles();
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Destinations" }]} />
@@ -38,7 +40,7 @@ export default function DestinationsPage() {
 
       <section aria-label="Destination hubs" className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {DESTINATIONS.map((dest, idx) => {
-          const count = getArticlesByDestination(dest.slug).length;
+          const count = articlesByDestination(published, dest.slug).length;
           return (
             <article
               key={dest.slug}

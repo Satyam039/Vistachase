@@ -4,18 +4,19 @@ import { ArrowRight, Calendar, Compass, MapPin, ShieldCheck } from "lucide-react
 import { ArticleCard, LeadArticleBanner } from "@/components/ArticleCard";
 import { OfferCard } from "@/components/OfferCard";
 import { SearchBar } from "@/components/SearchBar";
-import { ARTICLES } from "@/data/articles";
 import { CATEGORIES } from "@/data/categories";
 import { DESTINATIONS } from "@/data/destinations";
 import { OFFERS } from "@/data/offers";
+import { getPublishedArticles, getSettings } from "@/lib/content-store";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const [ARTICLES, settings] = await Promise.all([getPublishedArticles(), getSettings()]);
   const leadStory = ARTICLES.find((a) => a.leadStory) ?? ARTICLES[0];
   const featuredGuides = ARTICLES.filter(
-    (a) => a.featured && a.slug !== leadStory.slug,
+    (a) => a.featured && a.slug !== leadStory?.slug,
   ).slice(0, 3);
   const recentGuides = ARTICLES.filter(
-    (a) => a.slug !== leadStory.slug && !featuredGuides.some((f) => f.slug === a.slug),
+    (a) => a.slug !== leadStory?.slug && !featuredGuides.some((f) => f.slug === a.slug),
   ).slice(0, 6);
 
   return (
@@ -31,8 +32,8 @@ export default function HomePage() {
         >
           <div className="relative flex min-h-[300px] w-full flex-col justify-end sm:h-[340px] lg:h-[400px]">
             <Image
-              src="/images/moraine-lake-ten-peaks.webp"
-              alt="Moraine Lake and the Valley of the Ten Peaks in Banff National Park"
+              src={settings.heroImage}
+              alt={settings.heroImageAlt}
               fill
               priority
               sizes="(min-width: 1280px) 1216px, 100vw"
@@ -47,17 +48,16 @@ export default function HomePage() {
                 style={{ color: "var(--banner-muted)" }}
                 className="text-xs font-medium uppercase tracking-[0.16em]"
               >
-                Travel guides &bull; Local insights
+                {settings.heroEyebrow}
               </p>
               <h1 className="font-editorial mt-2 max-w-2xl text-4xl leading-[1.06] sm:text-5xl lg:text-6xl">
-                Explore beyond the ordinary.
+                {settings.heroTitle}
               </h1>
               <p
                 style={{ color: "var(--banner-muted)" }}
                 className="mt-3 max-w-xl text-sm sm:text-base"
               >
-                Independent field guides, shuttle logistics, and seasonal itineraries across Banff,
-                Lake Louise, Canmore, Jasper, and Yoho.
+                {settings.heroSubtitle}
               </p>
             </div>
           </div>
@@ -177,7 +177,7 @@ export default function HomePage() {
         <h2 id="home-lead-feature" className="sr-only">
           Featured lead guide
         </h2>
-        <LeadArticleBanner article={leadStory} />
+        {leadStory && <LeadArticleBanner article={leadStory} />}
       </section>
 
       {/* Editor's Picks */}

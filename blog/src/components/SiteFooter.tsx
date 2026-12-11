@@ -2,21 +2,20 @@ import Link from "next/link";
 import { CATEGORIES } from "@/data/categories";
 import { DESTINATIONS } from "@/data/destinations";
 
-export function SiteFooter() {
+export function SiteFooter({ siteName, about }: { siteName: string; about: string }) {
   return (
     <footer className="mt-16 border-t border-border bg-surface">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <p className="text-base font-semibold uppercase tracking-[0.08em] text-ink">
-              Tourism Banff
+              {siteName}
             </p>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-muted">
-              An independent Canadian Rockies editorial publication covering Banff, Lake Louise,
-              Moraine Lake, Canmore, Jasper, Yoho, and Calgary 2027 trip planning.
+              {about}
             </p>
             <p className="mt-3 max-w-md rounded-md border border-border bg-canvas px-3 py-2 text-xs leading-relaxed text-ink-muted">
-              <strong className="font-semibold text-ink">Publication notice:</strong> Tourism Banff
+              <strong className="font-semibold text-ink">Publication notice:</strong> {siteName}
               is not an official tourism authority, Parks Canada site, or government agency. Related
               company links and affiliate links are explicitly labeled on every page where they
               appear.
@@ -93,7 +92,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; {new Date().getFullYear()} Tourism Banff Editorial Publication (tourismbanff.com)</p>
+          <p>&copy; {new Date().getFullYear()} {siteName} Editorial Publication (tourismbanff.com)</p>
           <p>Verified local Rockies photography &bull; Editorial rankings independent of paid links</p>
         </div>
       </div>

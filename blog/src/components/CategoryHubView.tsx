@@ -3,12 +3,13 @@ import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { OfferCard } from "@/components/OfferCard";
 import { SearchBar } from "@/components/SearchBar";
-import { getArticlesByCategory } from "@/data/articles";
 import { getCategoryMeta } from "@/data/categories";
 import { OFFERS } from "@/data/offers";
+import { articlesByCategory } from "@/lib/article-queries";
+import { getPublishedArticles } from "@/lib/content-store";
 import type { CategorySlug } from "@/lib/types";
 
-export function CategoryHubView({
+export async function CategoryHubView({
   category,
   extraNotice,
 }: {
@@ -16,7 +17,7 @@ export function CategoryHubView({
   extraNotice?: { title: string; body: string };
 }) {
   const meta = getCategoryMeta(category);
-  const articles = getArticlesByCategory(category);
+  const articles = articlesByCategory(await getPublishedArticles(), category);
   const relatedOffers = OFFERS.filter((offer) => offer.category === category).slice(0, 2);
 
   return (

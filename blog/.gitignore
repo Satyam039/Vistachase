@@ -5,3 +5,6 @@ out/
 next-env.d.ts
 evidence/
 .env*.local
+
+# Admin panel content (posts, settings, uploaded pictures). Lives only on the server.
+storage/

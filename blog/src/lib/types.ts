@@ -54,6 +54,23 @@ export interface Article {
   sources: ArticleSource[];
   sections: ArticleSection[];
   offerIds?: string[];
+  /** Set by the admin panel. Built-in posts have no status and count as published. */
+  status?: ArticleStatus;
+}
+
+export type ArticleStatus = "published" | "draft";
+
+/** Site-wide text the admin can change in Admin → Settings. */
+export interface SiteSettings {
+  siteName: string;
+  tagline: string;
+  metaDescription: string;
+  heroEyebrow: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroImage: string;
+  heroImageAlt: string;
+  footerAbout: string;
 }
 
 export interface DestinationHub {

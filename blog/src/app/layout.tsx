@@ -3,7 +3,9 @@ import { Instrument_Serif, Inter } from "next/font/google";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { HideOnAdmin } from "@/components/HideOnAdmin";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { getSettings } from "@/lib/content-store";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -21,18 +23,20 @@ const inter = Inter({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL("https://tourismbanff.com"),
-  title: {
-    default: "Tourism Banff — Independent Canadian Rockies Travel Guides",
-    template: "%s | Tourism Banff",
-  },
-  description:
-    "Independent editorial guides, itineraries, park logistics, and Calgary 2027 travel planning for Banff, Lake Louise, Moraine Lake, Canmore, Jasper, and Yoho.",
-  alternates: {
-    canonical: "/",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getSettings();
+  return {
+    metadataBase: new URL("https://tourismbanff.com"),
+    title: {
+      default: `${settings.siteName} — Independent Canadian Rockies Travel Guides`,
+      template: `%s | ${settings.siteName}`,
+    },
+    description: settings.metaDescription,
+    alternates: {
+      canonical: "/",
+    },
+  };
+}
 
 const THEME_INIT_SCRIPT = `
 (function(){
@@ -46,7 +50,8 @@ const THEME_INIT_SCRIPT = `
 })();
 `;
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const settings = await getSettings();
   return (
     <html
       lang="en"
@@ -61,11 +66,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to main content
         </a>
         <ThemeProvider>
-          <SiteHeader />
+          <SiteHeader siteName={settings.siteName} tagline={settings.tagline} />
           <main id="main-content" className="flex-1">
             {children}
           </main>
-          <SiteFooter />
+          <HideOnAdmin>
+            <SiteFooter siteName={settings.siteName} about={settings.footerAbout} />
+          </HideOnAdmin>
         </ThemeProvider>
       </body>
     </html>
