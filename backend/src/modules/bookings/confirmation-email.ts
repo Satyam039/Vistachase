@@ -29,6 +29,7 @@ import { resolveShuttlePickupTime } from "@/modules/shuttles/shuttle-timing";
 import { bookingItinerary, experienceTitle, type ItineraryResult } from "@/modules/bookings/tour-itinerary";
 import { sendStaffBookingNotice } from "@/modules/bookings/staff-booking-notice";
 import { clockRange, shuttleDepartureForTime } from "@site/shuttleSchedule";
+import { inSummerSeason } from "@site/itineraries";
 
 export const ADMIN_NOTIFICATION_RECIPIENTS = {
   to: "support@vistachase.com",
@@ -60,10 +61,9 @@ function clock(hhmm: string | null) {
 const SHARED_ICEFIELD_SLUGS = new Set(["shared-tours-icefields-jasper"]);
 const MORAINE_SLUGS = new Set(["banff-highlights-tour", "banff-private-tour"]);
 
-function inSummerDate(d: Date) {
-  const iso = formatDateOnly(d);
-  const md = iso.slice(5, 10);
-  return md >= "06-01" && md <= "10-10";
+/** Summer for this tour on this date (shared Columbia Icefield: from May 15; others June 1 to October 10). */
+function inSummerDate(d: Date, slug: string) {
+  return inSummerSeason(formatDateOnly(d), slug);
 }
 
 function dayLines(b: TripBooking) {
@@ -96,11 +96,11 @@ function dayLines(b: TripBooking) {
   // the Banff & Yoho tours include Moraine Lake access in summer. Any other slug gets no line.
   const slug = d.tour?.slug ?? "";
   const seasonal = SHARED_ICEFIELD_SLUGS.has(slug)
-    ? (inSummerDate(d.date)
+    ? (inSummerDate(d.date, slug)
         ? "Includes Columbia Icefield Glacier Adventure (Ice Explorer) & Skywalk"
         : "Winter itinerary: visits Abraham Lake (guests bring packed lunch or request morning food stop)")
     : MORAINE_SLUGS.has(slug)
-      ? (inSummerDate(d.date) ? "Includes seasonal Moraine Lake transportation" : "Winter itinerary with alternative stops")
+      ? (inSummerDate(d.date, slug) ? "Includes seasonal Moraine Lake transportation" : "Winter itinerary with alternative stops")
       : null;
   // The website's current itinerary for exactly this booking (tour-itinerary.ts).
   return { title, date: longDate(d.date), time, departureLabel, shuttleSummary, pickup, seasonal, itinerary: bookingItinerary(b) };

@@ -139,7 +139,7 @@ export function bookingItinerary(booking: ItineraryBooking): ItineraryResult {
   // 2. A day tour (also each day of the Two-Day Rockies Explorer, shared or private).
   const tour = TOUR_ITINERARIES[slug];
   if (tour) {
-    const summer = inSummerSeason(date);
+    const summer = inSummerSeason(date, slug);
     // A tour with its own October 11 – May 31 itinerary (Columbia Icefield Adventure: Abraham Lake).
     if (!summer && tour.winter) {
       const w = tour.winter;

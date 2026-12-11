@@ -19,7 +19,9 @@
 // seats can be booked months ahead. Times stored are the Banff pickup and the Banff return.
 //
 // Prices are the owner's doc Pricing table (2026-11-04): summer (`summer`) runs June 1 to October 10,
-// winter the rest of the year. Shared tours and shuttles price adults (16+), youth (6-15, childPrice)
+// winter the rest of the year. The shared Columbia Icefield Adventure's summer starts May 15 (owner,
+// 2026-12-10; SUMMER_START_BY_SLUG in frontend/src/lib/itineraries.ts); its unbooked dates already
+// seeded at the other season's fare are put right on every run (realignSeasonFares). Shared tours and shuttles price adults (16+), youth (6-15, childPrice)
 // and infants (0-5, infantPrice) separately; a priced infant takes a seat. Private tours are priced
 // per vehicle, up to 14 guests. Shuttle departures each have their own fare (`fare` on the slot).
 //
@@ -41,6 +43,7 @@
 import prisma from "../src/lib/db/prisma";
 import { PRODUCT_MAP, REMOVED_TOUR_SLUGS } from "../src/modules/tours/product-map";
 import { dateOnly, formatDateOnly, formatTimeOfDay, timeOfDay, todayInMountainTime } from "../src/lib/utils/time";
+import { SUMMER_START_BY_SLUG, inSummerSeason } from "@site/itineraries";
 import { FIXED_START_TIMES, PRIVATE_VEHICLE_CAPACITY, SHARED_CAPACITY, SHUTTLE_CAPACITY } from "../src/modules/departures/schedule-rules";
 
 /** Cents: adult (or per vehicle), youth 6-15, infant 0-5. null = youth pay the adult fare / infants ride free. */
@@ -63,7 +66,7 @@ interface ScheduleConfig extends Fare {
   slug: string;
   times: (string | Slot)[];
   capacity: number;
-  /** Fare from June 1 to October 10, when it differs. */
+  /** Fare from June 1 (or the tour's own summer start) to October 10, when it differs. */
   summer?: Fare;
   /** Seed every date until the end of this month (1-12) of its next season, instead of SEED_DAYS. */
   seasonEndsMonth?: number;
@@ -162,14 +165,13 @@ export const DEFAULT_SCHEDULES: ScheduleConfig[] = [
 /** The fare a new departure gets: the slot's own, else the season's, else the schedule's. */
 export function fareFor(item: ScheduleConfig, slot: string | Slot, date: string) {
   const own = typeof slot === "string" ? undefined : slot.fare;
-  const fare = own ?? (item.summer && isSummerSeason(date) ? item.summer : item);
+  const fare = own ?? (item.summer && isSummerSeason(date, item.slug) ? item.summer : item);
   return { price: fare.price, childPrice: fare.childPrice ?? null, infantPrice: fare.infantPrice ?? null };
 }
 
-/** June 1 to October 10 (the summer season), for a YYYY-MM-DD date. */
-export function isSummerSeason(date: string): boolean {
-  const md = date.slice(5, 10);
-  return md >= "06-01" && md <= "10-10";
+/** June 1 (or the tour's own summer start, e.g. May 15) to October 10, for a YYYY-MM-DD date. */
+export function isSummerSeason(date: string, slug?: string | null): boolean {
+  return inSummerSeason(date, slug);
 }
 
 /** Days from `today` to the last day of `month` in its next season (this year's, or next year's once it has passed). */
@@ -287,6 +289,51 @@ async function realignWinterDepartures() {
       changed++;
     }
     console.log(`  ✓ ${item.slug}: ${changed} unbooked older dates put on the winter schedule`);
+  }
+}
+
+/**
+ * The fare an existing date of a seasonal tour should have, when nobody has booked or held it and
+ * its fare is the other season's (a tour whose summer start moved, e.g. the shared Columbia Icefield
+ * Adventure to May 15). null = already right, or a fare staff set by hand (neither season's).
+ */
+export function seasonFareFix(
+  item: ScheduleConfig,
+  dep: { date: string; departureTime: string; price: number; childPrice: number | null; infantPrice: number | null },
+): { price: number; childPrice: number | null; infantPrice: number | null } | null {
+  if (!item.summer) return null;
+  const slot = item.times.find((t) => (typeof t === "string" ? t : t.time) === dep.departureTime) ?? item.times[0];
+  if (typeof slot !== "string" && slot.fare) return null;
+  const want = fareFor(item, slot, dep.date);
+  const same = (f: { price: number; childPrice?: number | null; infantPrice?: number | null }) =>
+    dep.price === f.price && dep.childPrice === (f.childPrice ?? null) && dep.infantPrice === (f.infantPrice ?? null);
+  if (same(want)) return null;
+  const other = isSummerSeason(dep.date, item.slug) ? item : item.summer;
+  return same(other) ? want : null;
+}
+
+/** Puts unbooked future dates of tours with their own summer start (SUMMER_START_BY_SLUG) on their season's fare. */
+async function realignSeasonFares() {
+  const today = dateOnly(todayInMountainTime());
+  for (const item of DEFAULT_SCHEDULES.filter((s) => SUMMER_START_BY_SLUG[s.slug] && s.summer && !REMOVED_TOUR_SLUGS.includes(s.slug))) {
+    const deps = await prisma.tourDeparture.findMany({
+      where: { tour: { slug: item.slug }, date: { gt: today }, capacityBooked: 0, capacityHeld: 0, status: { not: "CANCELLED" } },
+      select: { id: true, date: true, departureTime: true, price: true, childPrice: true, infantPrice: true },
+    });
+    let changed = 0;
+    for (const d of deps) {
+      const fix = seasonFareFix(item, {
+        date: d.date.toISOString().slice(0, 10),
+        departureTime: formatTimeOfDay(d.departureTime),
+        price: Number(d.price),
+        childPrice: d.childPrice == null ? null : Number(d.childPrice),
+        infantPrice: d.infantPrice == null ? null : Number(d.infantPrice),
+      });
+      if (!fix) continue;
+      await prisma.tourDeparture.update({ where: { id: d.id }, data: fix });
+      changed++;
+    }
+    console.log(`  ✓ ${item.slug}: ${changed} unbooked dates moved to their season's fare (summer from ${SUMMER_START_BY_SLUG[item.slug]})`);
   }
 }
 
@@ -415,6 +462,7 @@ export async function capSharedDepartures(days: CleanupDays = {}) {
 async function main() {
   await seedFallbackSchedule(SEED_DAYS);
   await realignWinterDepartures();
+  await realignSeasonFares();
   await retireRemovedTourDepartures();
   await retireOffScheduleDepartures();
   await alignCapacity();

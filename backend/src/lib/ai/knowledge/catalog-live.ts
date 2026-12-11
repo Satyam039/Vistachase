@@ -9,6 +9,7 @@
  */
 
 import prisma from "@/lib/db/prisma";
+import { inSummerSeason, seasonLabels } from "@site/itineraries";
 import { sellableInventoryWhere } from "@/modules/departures/inventory";
 import { conciergeTours } from "@/modules/tours/product-map";
 import { dateOnly, formatDateOnly, formatTimeOfDay, todayInMountainTime } from "@/lib/utils/time";
@@ -17,10 +18,8 @@ import { WEBSITE_CATALOG, catalogEntry, type Place, type ProductType, type Seaso
 const CACHE_MS = 5 * 60_000;
 const HORIZON_DAYS = 400;
 
-export const seasonOf = (isoDate: string): Season => {
-  const md = isoDate.slice(5, 10);
-  return md >= "06-01" && md <= "10-10" ? "summer" : "winter";
-};
+/** The price season of a date: June 1 to October 10 is summer, or from the tour's own start (shared Columbia Icefield: May 15). */
+export const seasonOf = (isoDate: string, slug?: string | null): Season => (inSummerSeason(isoDate, slug) ? "summer" : "winter");
 
 interface DepartureRow {
   id: string;
@@ -86,7 +85,7 @@ async function load() {
       const prices: LiveProduct["prices"] = {};
       const times: LiveProduct["times"] = {};
       for (const d of own) {
-        const s = seasonOf(d.date);
+        const s = seasonOf(d.date, t.slug);
         const p = (prices[s] ??= { min: d.price, max: d.price });
         p.min = Math.min(p.min, d.price);
         p.max = Math.max(p.max, d.price);
@@ -143,7 +142,10 @@ export function priceText(product: WebsiteProduct, live: LiveProduct | null): st
   if (!live || (!live.prices.summer && !live.prices.winter)) return "No dates on sale right now";
   const { summer, winter } = live.prices;
   if (summer && winter && summer.min === winter.min && summer.max === winter.max) return `${range(summer)} ${live.priceUnit}, all year`;
-  return [summer && `${range(summer)} ${live.priceUnit} June 1–Oct 10`, winter && `${range(winter)} ${live.priceUnit} Oct 11–May 31`].filter(Boolean).join("; ");
+  // "June 1–Oct 10" / "Oct 11–May 31" (shared Columbia Icefield: "May 15–Oct 10" / "Oct 11–May 14").
+  const long = seasonLabels(product.slug, { sep: "–" });
+  const dates = { summer: long.summer.replace("October", "Oct"), winter: long.winter.replace("October", "Oct") };
+  return [summer && `${range(summer)} ${live.priceUnit} ${dates.summer}`, winter && `${range(winter)} ${live.priceUnit} ${dates.winter}`].filter(Boolean).join("; ");
 }
 
 export function timesText(live: LiveProduct | null): string | null {
@@ -245,7 +247,7 @@ export async function tourCard(product: WebsiteProduct, opts: { date?: string; g
   // A vehicle takes the whole party, so its departures need only one free vehicle.
   const seatsNeeded = priceUnit === "per vehicle" ? 1 : opts.guests ?? 1;
   const deps = bookIn === "chat" ? departuresFor(departures, product.slug, seatsNeeded, opts.date) : [];
-  const season = opts.date ? seasonOf(opts.date) : null;
+  const season = opts.date ? seasonOf(opts.date, product.slug) : null;
   const seasonal = season && live?.prices[season];
   // With a date, "from" is the cheapest of the departures shown for it; otherwise the season's or year's lowest.
   const fromAmount =

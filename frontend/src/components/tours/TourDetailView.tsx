@@ -368,7 +368,7 @@ export function TourDetailView({
   // Private Columbia Icefield (owner, 2026-11-24): Ice Explorer + Skywalk as one combined experience,
   // for a number of participants, summer dates only; a ticket request invoiced separately.
   const combined = offersActivities ? combinedAddOnFor(tour.slug) : null;
-  const combinedAvailable = Boolean(currentDeparture && inSummerSeason(currentDeparture.date));
+  const combinedAvailable = Boolean(currentDeparture && inSummerSeason(currentDeparture.date, tour.slug));
   const [participantsWanted, setParticipants] = useState<number | null>(null);
   const participants = Math.max(1, Math.min(participantsWanted ?? partySize, partySize));
   const combinedRequested = Boolean(combined && activities && combinedAvailable);
@@ -629,6 +629,7 @@ export function TourDetailView({
                 {panelExtras.priceSeasons && (
                   <SeasonPrices
                     departures={tour.departures}
+                    slug={tour.slug}
                     currency={tour.currency}
                     isVehicle={isVehicle}
                     unitLabel={tour.slug === "banff-private-tour" ? "per van" : "per vehicle"}

@@ -51,6 +51,10 @@ import {
   packagePrice,
   type DayTour,
 } from "@/lib/sharedTours";
+import { seasonLabels } from "@/lib/itineraries";
+
+/** The Two-Day package price follows its Columbia Icefield day's season (summer from May 15). */
+const ICEFIELD_SEASONS = seasonLabels("shared-tours-icefields-jasper", { short: true, sep: "–" });
 
 const BANFF_ELITE_URL = process.env.NEXT_PUBLIC_BANFF_ELITE_URL || "https://banffelite.com";
 const CHIP_ICONS: LucideIcon[] = [Users, MapPin, BadgeCheck, Compass];
@@ -436,11 +440,11 @@ function DayCard({ tour, price, award = false }: { tour: DayTour; price: number;
         <div className="mt-auto border-t border-white/[0.08] pt-4">
           <div className="mb-3 space-y-1 rounded-lg bg-white/[0.04] p-2.5 text-xs">
             <div className="flex items-center justify-between text-white/80">
-              <span className="text-white/55">Summer Price (Jun 1–Oct 10):</span>
+              <span className="text-white/55">Summer Price ({seasonLabels(tour.slug, { short: true, sep: "–" }).summer}):</span>
               <span className="font-medium text-summit-200">CAD ${tour.slug === "shared-tours-icefields-jasper" ? 320 : 220}/guest</span>
             </div>
             <div className="flex items-center justify-between text-white/80">
-              <span className="text-white/55">Winter Price (Oct 11–May 31):</span>
+              <span className="text-white/55">Winter Price ({seasonLabels(tour.slug, { short: true, sep: "–" }).winter}):</span>
               <span className="font-medium text-white">CAD $220/guest</span>
             </div>
           </div>
@@ -476,11 +480,11 @@ function PackageCard({ price, separate }: { price: number; separate: number }) {
         <div className="mt-auto border-t border-white/[0.08] pt-4">
           <div className="mb-3 space-y-1 rounded-lg bg-white/[0.04] p-2.5 text-xs">
             <div className="flex items-center justify-between text-white/80">
-              <span className="text-white/55">Summer Price (Jun 1–Oct 10):</span>
+              <span className="text-white/55">Summer Price ({ICEFIELD_SEASONS.summer}):</span>
               <span className="font-medium text-summit-200">CAD $486/guest</span>
             </div>
             <div className="flex items-center justify-between text-white/80">
-              <span className="text-white/55">Winter Price (Oct 11–May 31):</span>
+              <span className="text-white/55">Winter Price ({ICEFIELD_SEASONS.winter}):</span>
               <span className="font-medium text-white">CAD $396/guest</span>
             </div>
           </div>

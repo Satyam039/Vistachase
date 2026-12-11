@@ -113,7 +113,7 @@ export const TWO_DAY_PACKAGE = {
     "Combine both single-day adventures to discover Banff, Yoho and the Icefields Parkway as far as the Columbia Icefield.",
   highlight: "Both tours in one booking · Two full days · Accommodation excluded",
   duration: "2 full-day tours",
-  keyNote: "Accommodation not included. Columbia Icefield tickets included from June 1 to October 10.",
+  keyNote: "Accommodation not included. Columbia Icefield tickets included from May 15 to October 10.",
   saving: "Save 10% when booking both",
   discount: 0.1,
   images: [
@@ -175,7 +175,7 @@ export const SHARED_FAQS: { q: string; a: string }[] = [
   },
   {
     q: "Are attraction tickets included?",
-    a: "The summer Columbia Icefield Adventure includes Ice Explorer and Skywalk admission from June 1 to October 10. Moraine Lake transportation is included on itineraries visiting Moraine Lake. Check your selected date and tour for seasonal inclusions.",
+    a: "The summer Columbia Icefield Adventure includes Ice Explorer and Skywalk admission from May 15 to October 10. Moraine Lake transportation is included on itineraries visiting Moraine Lake. Check your selected date and tour for seasonal inclusions.",
   },
   {
     q: "Are the tours suitable for everyone?",
