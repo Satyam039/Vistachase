@@ -5,6 +5,7 @@
 // is a mailto link) and mark each one Replied or Closed. Reads /api/admin/enquiries.
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Chip, Empty, Loading, Panel, adminApi, errorOf, isDenied, quietBtn, when } from "@/components/admin/staff/shared";
 
 interface Enquiry {
@@ -28,6 +29,20 @@ const STATUS_STYLE: Record<Enquiry["status"], string> = {
 };
 
 const isHandoff = (e: Enquiry) => e.message.startsWith("Live agent request from the AI concierge");
+// "Customize your itinerary" requests start with this line (backend modules/enquiries/custom-itinerary.ts).
+const isCustomItinerary = (e: Enquiry) => e.message.startsWith("Service: Custom itinerary");
+
+/** Admin → Custom booking links, prefilled from a custom itinerary request. */
+function customLinkHref(e: Enquiry) {
+  const days = e.message.match(/^Tour days: (\d+)/m)?.[1];
+  const places = e.message.match(/^Places: (.+)$/m)?.[1];
+  const q = new URLSearchParams({ enquiry: e.id, name: e.name, email: e.email, title: places ? `Custom trip: ${places.split(", ").slice(0, 3).join(", ")}` : "Custom itinerary" });
+  if (e.phone) q.set("phone", e.phone);
+  if (e.guests) q.set("guests", String(e.guests));
+  if (e.date) q.set("date", e.date.slice(0, 10));
+  if (days) q.set("days", days);
+  return `/admin/custom-links?${q}`;
+}
 
 export function MessagesPanel({ onDenied }: { onDenied: () => void }) {
   const [status, setStatus] = useState<"" | Enquiry["status"]>("NEW");
@@ -95,6 +110,7 @@ export function MessagesPanel({ onDenied }: { onDenied: () => void }) {
                   <p className="flex flex-wrap items-center gap-2 text-base text-obsidian-900">
                     {e.name}
                     {isHandoff(e) && <Chip className="bg-ocean-50 text-ocean-800">Live agent request</Chip>}
+                    {isCustomItinerary(e) && <Chip className="bg-summit-100 text-obsidian-900">Custom itinerary</Chip>}
                     <Chip className={STATUS_STYLE[e.status]}>{e.status.toLowerCase()}</Chip>
                   </p>
                   <p className="mt-1 break-words text-sm text-slate-600">
@@ -110,6 +126,11 @@ export function MessagesPanel({ onDenied }: { onDenied: () => void }) {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {isCustomItinerary(e) && (
+                    <Link href={customLinkHref(e)} className={quietBtn}>
+                      Create booking link
+                    </Link>
+                  )}
                   {e.status !== "REPLIED" && (
                     <button type="button" disabled={busy === e.id} onClick={() => mark(e.id, "REPLIED")} className={quietBtn}>
                       Mark replied

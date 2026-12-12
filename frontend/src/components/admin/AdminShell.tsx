@@ -67,7 +67,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <nav aria-label="Admin sections">
       <ul className="space-y-0.5">
         {tabs.map(({ label, href, icon: Icon }) => {
-          const current = isCurrent(pathname, href);
+          // The most specific section wins (Custom booking data sits under Custom booking links).
+          const current = isCurrent(pathname, href) && !tabs.some((t) => t.href.startsWith(`${href}/`) && isCurrent(pathname, t.href));
           return (
             <li key={href}>
               <Link href={href} aria-current={current ? "page" : undefined} className={linkCls(current)}>

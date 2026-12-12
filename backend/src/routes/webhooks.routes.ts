@@ -6,6 +6,7 @@
 //   payment_intent.canceled             → same
 //   (metadata.kind BALANCE)             → a deposit booking's balance: record it, or mark the
 //                                         payment failed (the booking stays confirmed)
+//   (metadata.kind CUSTOM_LINK)         → a payment through an admin custom booking link
 //   charge.refunded                     → reverse partner commission for each refund (also refunds
 //                                         made in the Stripe dashboard); a fully refunded payment is
 //                                         marked REFUNDED (a partial refund leaves it SUCCEEDED); a
@@ -24,6 +25,7 @@ import { transitionBooking } from "@/modules/bookings/booking-status";
 import { reverseCommissionForRefund } from "@/modules/affiliates/commission";
 import { CHANGE_REFUND_KIND } from "@/modules/bookings/booking-changes";
 import prisma from "@/lib/db/prisma";
+import { CUSTOM_LINK_KIND, failLinkPayment, recordLinkPayment } from "@/modules/custom-links/custom-link.repository";
 
 const router = Router();
 
@@ -58,7 +60,14 @@ router.post("/stripe", async (req: Request, res: Response) => {
     }
     const intent = event.data.object as Stripe.PaymentIntent;
     const reference = intent?.metadata?.bookingReference;
-    if (reference && intent.metadata?.kind === "BALANCE") {
+    if (intent?.metadata?.kind === CUSTOM_LINK_KIND) {
+      // Admin → Custom booking links: a payment through a private link (modules/custom-links).
+      if (event.type === "payment_intent.succeeded") {
+        await recordLinkPayment(intent.id, { amount: intent.amount_received || intent.amount || 0, currency: intent.currency ?? "" });
+      } else if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
+        await failLinkPayment(intent.id);
+      }
+    } else if (reference && intent.metadata?.kind === "BALANCE") {
       // A deposit booking's balance: the booking is already confirmed, so a failure leaves it alone.
       if (event.type === "payment_intent.succeeded") {
         await recordBalancePayment(reference, { amount: intent.amount_received || intent.amount || 0, currency: intent.currency ?? "", transactionId: intent.id });

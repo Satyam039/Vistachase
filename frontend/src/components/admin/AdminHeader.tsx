@@ -7,7 +7,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LiveChatAlerts } from "@/components/admin/staff/LiveChatAlerts";
-import { ShieldAlert, CalendarDays, Compass, FileSpreadsheet, Handshake, Headset, LayoutDashboard, Lock, ArrowRight, MapPin, MessageSquare, ScrollText, Settings, Tag, Ticket, Truck, Users, Workflow } from "lucide-react";
+import { ShieldAlert, CalendarDays, Link2, ClipboardList, Compass, FileSpreadsheet, Handshake, Headset, LayoutDashboard, Lock, ArrowRight, MapPin, MessageSquare, ScrollText, Settings, Tag, Ticket, Truck, Users, Workflow } from "lucide-react";
 
 // Admin pages are for admins, operators and dispatchers only (src/lib/portals.ts). SEO and page
 // copy live in the separate SEO portal at /seo, which admins open from here.
@@ -16,6 +16,8 @@ const OPS = ["ADMIN", "OPERATOR", "DISPATCHER"];
 export const ADMIN_TABS = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard, roles: OPS },
   { label: "Bookings", href: "/admin/bookings", icon: Ticket, roles: OPS },
+  { label: "Custom booking links", href: "/admin/custom-links", icon: Link2, roles: ["ADMIN", "OPERATOR"] },
+  { label: "Custom booking data", href: "/admin/custom-links/data", icon: ClipboardList, roles: ["ADMIN", "OPERATOR"] },
   { label: "Departures", href: "/admin/departures", icon: CalendarDays, roles: OPS },
   { label: "Dispatch", href: "/admin/dispatch", icon: Truck, roles: OPS },
   { label: "Operations", href: "/admin/operations", icon: Workflow, roles: OPS },
