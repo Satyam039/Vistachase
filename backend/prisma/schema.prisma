@@ -460,20 +460,20 @@ model Driver {
 }
 
 model OperationRun {
-  id              String           @id @default(cuid())
+  id              String            @id @default(cuid())
   name            String // e.g. "Run 1 - Morning Lake Louise Express"
   date            DateTime // YYYY-MM-DD
   departureTime   DateTime? // e.g. "05:00"
   tourDepartureId String
-  tourDeparture   TourDeparture    @relation(fields: [tourDepartureId], references: [id], onDelete: Cascade)
+  tourDeparture   TourDeparture     @relation(fields: [tourDepartureId], references: [id], onDelete: Cascade)
   vehicleId       String?
-  vehicle         Vehicle?         @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  vehicle         Vehicle?          @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   driverId        String?
-  driver          Driver?          @relation(fields: [driverId], references: [id], onDelete: SetNull)
-  status          RunStatus        @default(PLANNED) // PLANNED, READY, DISPATCHED, BOARDING, IN_PROGRESS, COMPLETED, CANCELLED, DELAYED
+  driver          Driver?           @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  status          RunStatus         @default(PLANNED) // PLANNED, READY, DISPATCHED, BOARDING, IN_PROGRESS, COMPLETED, CANCELLED, DELAYED
   notes           String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
   bookings        RunBooking[]
   trackingSession TrackingSession?
   positions       VehiclePosition[]
@@ -1533,4 +1533,65 @@ model BlockedSender {
   createdAt   DateTime @default(now())
 
   @@unique([kind, value])
+}
+
+// Admin → Custom booking links (owner, 2026-12-12, like Banff Elite's): staff build a private trip
+// day by day, agree a price (discount, tax, optional part payment) and send the customer a private
+// link to pay. Money is integer cents, CAD. Status: ACTIVE (nothing paid), PART_PAID, PAID, REVOKED;
+// an ACTIVE link past expiresAt can't be paid. Days, policies and packages are JSON in the shapes
+// modules/custom-links/custom-link.schema.ts validates.
+model CustomBookingLink {
+  id               String                 @id @default(cuid())
+  reference        String                 @unique
+  token            String                 @unique
+  status           String                 @default("ACTIVE")
+  tripType         String
+  title            String
+  customerName     String
+  customerEmail    String
+  customerPhone    String?
+  guests           Int
+  departureDate    DateTime               @db.Date
+  expiresAt        DateTime
+  packageSlugs     String[]               @default([])
+  showItinerary    Boolean                @default(true)
+  days             Json
+  regularCents     Int
+  discountedCents  Int?
+  taxBasisPoints   Int                    @default(500)
+  totalCents       Int
+  allowPartPayment Boolean                @default(false)
+  partPaymentCents Int?
+  balanceDueDate   DateTime?              @db.Date
+  notes            String?
+  policies         Json
+  currency         String                 @default("CAD")
+  paidCents        Int                    @default(0)
+  enquiryId        String?
+  createdById      String?
+  emailedAt        DateTime?
+  paidAt           DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  payments         CustomBookingPayment[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([customerEmail])
+}
+
+model CustomBookingPayment {
+  id            String            @id @default(cuid())
+  linkId        String
+  link          CustomBookingLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  kind          String // FULL | PART | BALANCE
+  amountCents   Int
+  status        String            @default("PENDING") // PENDING | SUCCEEDED | FAILED
+  transactionId String            @unique
+  emailedAt     DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([linkId])
 }

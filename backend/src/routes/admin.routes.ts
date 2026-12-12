@@ -28,6 +28,8 @@ import { createDepartures, departureProducts, listDepartures, setDepartureStatus
 import { createStop, listStops, updateStop } from "@/modules/admin/pickup-admin";
 import { LiveChatError, staffCloseLiveChat, staffGetLiveChat, staffListLiveChats, staffLiveChatPending, staffSendLiveChat } from "@/modules/support/live-chat";
 import { createPromo, deletePromo, listPromos, updatePromo } from "@/modules/admin/promo-admin";
+import { createLink, listLinks, resendLinkEmail, revokeLink } from "@/modules/custom-links/custom-link.repository";
+import { createLinkSchema, CUSTOM_LINK_STATUSES } from "@/modules/custom-links/custom-link.schema";
 import { sendConfirmationEmail } from "@/modules/bookings/confirmation-email";
 import { linkTripBookings, tripOf, tripSummary } from "@/modules/bookings/trip";
 import { emailDeliveryConfigured, getEmailProvider } from "@/lib/email/email.provider";
@@ -955,6 +957,59 @@ router.patch("/pickup-stops/:id", requireStaff(MANAGERS), async (req, res, next)
     const before = Object.fromEntries(Object.keys(body).map((k) => [k, result.before[k as keyof typeof result.before]]));
     await audit(req, "UPDATE_PICKUP_STOP", "ShuttleStop", result.stop.id, { changes: body, before });
     send(res, { status: 200, stop: result.stop });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Custom booking links (Admin → Custom booking links / Custom booking data): admins and operators
+// build a private trip and send the customer a link to pay (modules/custom-links).
+router.get("/custom-links", requireStaff(MANAGERS), async (req, res, next) => {
+  try {
+    const q = parseOr400(z.object({ status: z.enum(CUSTOM_LINK_STATUSES).optional(), q: z.string().trim().max(120).optional() }), req.query, res);
+    if (!q) return;
+    res.json({ success: true, links: await listLinks(q) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/custom-links", requireStaff(MANAGERS), async (req, res, next) => {
+  try {
+    const parsed = createLinkSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      const fields = Object.fromEntries(parsed.error.issues.map((i) => [i.path.join("."), i.message]));
+      return res.status(400).json({ success: false, error: parsed.error.issues[0]?.message ?? "Please check the form.", fields });
+    }
+    const result = await createLink(parsed.data, staffId(req));
+    if (result.status !== 201) return res.status(result.status).json({ success: false, error: result.error, fields: result.fields });
+    await audit(req, "CREATE_CUSTOM_LINK", "CustomBookingLink", result.link.id, {
+      reference: result.link.reference,
+      customerEmail: result.link.customerEmail,
+      totalCents: result.link.totalCents,
+      emailed: result.emailed,
+    });
+    res.status(201).json({ success: true, ...result, status: undefined });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/custom-links/:id/revoke", requireStaff(MANAGERS), async (req, res, next) => {
+  try {
+    const result = await revokeLink(id(req));
+    if (result.status === 200) await audit(req, "REVOKE_CUSTOM_LINK", "CustomBookingLink", id(req), { reference: result.link.reference });
+    send(res, result);
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post("/custom-links/:id/email", requireStaff(MANAGERS), async (req, res, next) => {
+  try {
+    const result = await resendLinkEmail(id(req));
+    if (result.status === 200) await audit(req, "EMAIL_CUSTOM_LINK", "CustomBookingLink", id(req), { reference: result.link.reference });
+    send(res, result);
   } catch (e) {
     next(e);
   }

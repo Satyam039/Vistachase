@@ -11,6 +11,7 @@ import bookingsRoutes from "@/routes/bookings.routes";
 import conciergeRoutes from "@/routes/concierge.routes";
 import agentRoutes from "@/routes/agent.routes";
 import enquiriesRoutes from "@/routes/enquiries.routes";
+import customLinksRoutes from "@/routes/custom-links.routes";
 import departuresRoutes from "@/routes/departures.routes";
 import destinationsRoutes from "@/routes/destinations.routes";
 import healthRoutes from "@/routes/health.routes";
@@ -129,6 +130,7 @@ export function createApp() {
   app.use("/api/concierge", conciergeRoutes);
   app.use("/api/agent", agentRoutes);
   app.use("/api/enquiries", enquiriesRoutes);
+  app.use("/api/custom-links", customLinksRoutes);
   app.use("/api/departures", departuresRoutes);
   app.use("/api/destinations", destinationsRoutes);
   app.use("/api/health", healthRoutes);

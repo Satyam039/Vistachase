@@ -30,7 +30,7 @@ export function homeForRole(role: string | undefined | null): string {
 export const ADMIN_ONLY_PATHS = ["/admin/partners", "/admin/affiliates", "/admin/staff", "/admin/roles", "/admin/audit", "/admin/security"];
 
 /** Admin pages restricted to ADMIN and OPERATOR (dispatchers cannot open). */
-export const MANAGER_ONLY_PATHS = ["/admin/reports", "/admin/promo-codes"];
+export const MANAGER_ONLY_PATHS = ["/admin/reports", "/admin/promo-codes", "/admin/custom-links"];
 
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 

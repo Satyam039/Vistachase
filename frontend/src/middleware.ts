@@ -114,8 +114,8 @@ async function portalGate(request: NextRequest) {
 
 // Webflow served mixed-case addresses (/About-Us), and old links with capitals must still land:
 // public pages answer one permanent redirect to the lower-case address. Areas whose addresses
-// carry case-sensitive codes (booking references, tracking and review links) are left alone.
-const CASE_SENSITIVE = /^\/(booking|review|track|account|admin|seo|affiliate|partners|book|verify-email|reset-password)(\/|$)/i;
+// carry case-sensitive codes (booking references, custom booking link tokens, tracking and review links) are left alone.
+const CASE_SENSITIVE = /^\/(booking|review|track|account|admin|seo|affiliate|partners|book|custom-booking|verify-email|reset-password)(\/|$)/i;
 
 function lowerCaseRedirect(request: NextRequest) {
   const path = request.nextUrl.pathname;
