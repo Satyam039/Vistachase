@@ -172,8 +172,25 @@ export const PRIVATE_PACKAGES: Record<"two" | "three" | "four", PackageConfig> =
   },
 };
 
+/**
+ * The compact card (owner, 2026-12-13, Airbnb-style, about half the old height): tag, title
+ * without the type prefix, one line, three facts, one price line, a photo badge and one button.
+ * Everything else lives on the tour's own page.
+ */
+export interface PrivateTourCardCopy {
+  tag: string;
+  title: string;
+  line: string;
+  facts: [string, string, string];
+  /** Small badge on the photo corner (savings). */
+  photoBadge?: string;
+  /** One short line under the price. */
+  underPrice?: string;
+}
+
 export interface PrivateTourOption {
   id: string;
+  card: PrivateTourCardCopy;
   slug?: string;
   title: string;
   description: string;
@@ -213,6 +230,12 @@ export interface PrivateTourOption {
 export const PRIVATE_OPTIONS: PrivateTourOption[] = [
   {
     id: "banff-yoho-private",
+    card: {
+      tag: "Private · Day tour",
+      title: "Banff & Yoho Discovery",
+      line: "Iconic lakes, Johnston Canyon and the best of Banff and Yoho.",
+      facts: ["Full day (10–12 hrs)", "Up to 14 guests", "Banff/Canmore pickup"],
+    },
     slug: "banff-private-tour",
     title: "Private Banff & Yoho Discovery",
     description: "Explore iconic lakes, Johnston Canyon and the highlights of Banff and Yoho with your own driver-guide and private van.",
@@ -224,19 +247,25 @@ export const PRIVATE_OPTIONS: PrivateTourOption[] = [
     activities: "Optional Lake Minnewanka cruise",
     airportTransfers: "Available with 2+ tour days (from CAD $364)",
     priceFrom: 1240,
-    priceUnit: "per van",
+    priceUnit: "per vehicle",
     priceNote: "Summer: CAD $1,750 per van · Winter: CAD $1,240 per van. Taxes and mandatory fees included. Optional Lake Minnewanka cruise costs extra.",
     seasonalPricing: {
       summer: "CAD $1,750 per van",
       winter: "CAD $1,240 per van",
     },
-    buttonLabel: "View Private Tour",
+    buttonLabel: "View itinerary",
     buttonHref: "/banff-private-tour",
     image: "/media/photos/lake-louise-chateau-view.webp",
     imageAlt: "Lake Louise below Victoria Glacier in Banff National Park",
   },
   {
     id: "columbia-icefield-private",
+    card: {
+      tag: "Private · Day tour",
+      title: "Columbia Icefield Adventure",
+      line: "Bow Lake, Peyto Lake and the Icefields Parkway, all year round.",
+      facts: ["Full day (10–12 hrs)", "Up to 14 guests", "Banff/Canmore/Lake Louise pickup"],
+    },
     slug: "icefields-jasper-private-tour",
     title: "Columbia Icefield Adventure",
     // Owner's tour card changes, 2026-11-24.
@@ -256,13 +285,20 @@ export const PRIVATE_OPTIONS: PrivateTourOption[] = [
       summer: "CAD $1,750 per vehicle",
       winter: "CAD $1,240 per vehicle",
     },
-    buttonLabel: "View Itinerary",
+    buttonLabel: "View itinerary",
     buttonHref: "/icefields-jasper-private-tour",
     image: "/media/photos/columbia-icefield-athabasca-glacier-card.webp",
     imageAlt: "Peyto Lake and Athabasca Glacier along the Icefields Parkway",
   },
   {
     id: "two-day-rockies-private",
+    card: {
+      tag: "Private · Multi-day",
+      title: "Two-Day Rockies Explorer",
+      line: "Banff and Yoho plus the Icefields Parkway, on dates that suit you.",
+      facts: ["2 days", "Up to 14 guests", "Banff/Canmore pickup"],
+      photoBadge: "Save 10% in summer",
+    },
     title: "Two-Day Rockies Explorer",
     // Owner's product card, 2026-11-25.
     description:
@@ -284,13 +320,21 @@ export const PRIVATE_OPTIONS: PrivateTourOption[] = [
       summer: "CAD $1,575/day ($3,150)",
       winter: "CAD $1,240/day ($2,480)",
     },
-    buttonLabel: "View Itinerary",
+    buttonLabel: "View itinerary",
     buttonHref: "/two-day-rockies-explorer/private",
     image: "/media/photos/columbia-icefield-skywalk-guests-card.webp",
     imageAlt: "The Columbia Icefield Skywalk above the Sunwapta Valley",
   },
   {
     id: "three-day-rockies-discovery",
+    card: {
+      tag: "Private · Multi-day",
+      title: "Three-Day Rockies Discovery",
+      line: "Banff, Lake Louise, Moraine Lake, Yoho and the Icefields Parkway.",
+      facts: ["3 days", "Up to 14 guests", "Banff/Canmore pickup"],
+      photoBadge: "Save 10%",
+      underPrice: "Summer only (Jun 1 to Oct 10)",
+    },
     slug: "three-day-rockies-discovery",
     title: "Three-Day Rockies Discovery",
     // Owner's product card, 2026-11-24.
@@ -307,13 +351,21 @@ export const PRIVATE_OPTIONS: PrivateTourOption[] = [
     priceFrom: PACKAGE_DAY_PRICE.summer * 3,
     priceUnit: "per vehicle",
     seasonLabel: "Summer only: June 1–October 10",
-    buttonLabel: "View Itinerary",
+    buttonLabel: "View itinerary",
     buttonHref: "/three-day-rockies-discovery",
     image: "/media/photos/bow-lake-dock-sunrise.webp",
     imageAlt: "Three days exploring Banff, Yoho and the Columbia Icefield",
   },
   {
     id: "four-day-rockies-jasper",
+    card: {
+      tag: "Private · Multi-day",
+      title: "Four-Day Rockies & Jasper",
+      line: "Banff, Yoho and the Icefields Parkway, with a night in Jasper.",
+      facts: ["4 days", "Up to 14 guests", "Banff/Canmore pickup"],
+      photoBadge: "Save CAD $700",
+      underPrice: "Summer only (Jun 1 to Oct 10)",
+    },
     slug: "four-day-rockies-and-jasper",
     title: "Four-Day Rockies & Jasper",
     // Owner's product card, 2026-11-24.
@@ -332,13 +384,19 @@ export const PRIVATE_OPTIONS: PrivateTourOption[] = [
     priceUnit: "per vehicle",
     seasonLabel: "Summer only: June 1–October 10",
     savings: "10% included · Save CAD $700 on the four-tour price",
-    buttonLabel: "View Itinerary",
+    buttonLabel: "View itinerary",
     buttonHref: "/four-day-rockies-and-jasper",
     image: "/media/photos/maligne-lake-cruise-panoramic-card.webp",
     imageAlt: "Four-day journey extending into Jasper National Park and Maligne Lake",
   },
   {
     id: "premium-custom-banff-elite",
+    card: {
+      tag: "Custom · Banff Elite",
+      title: "Your Rockies, Your Way",
+      line: "A custom private tour in a luxury SUV or van.",
+      facts: ["Your interests", "Your pace", "Luxury vehicles"],
+    },
     title: "Your Rockies, Your Way",
     description:
       "Banff Elite is Vista Chase’s sister company for personalised tour itineraries. Choose a luxury SUV or luxury van, with options priced according to your vehicle and tour requirements.",
