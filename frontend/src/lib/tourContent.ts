@@ -66,6 +66,8 @@ interface DocContent {
 
 
 const [PRIVATE_BANFF_YOHO, PRIVATE_ICEFIELD] = PRIVATE_OPTIONS;
+/** Airport transfers come only with 2+ private tour days (faqs.ts id 18–19). */
+const PRIVATE_AIRPORT_FACT = "Available when you book 2+ private tour days, from CAD $364 per transfer";
 const PRIVATE_INCLUDED = (PRIVATE_FAQS.find((f) => /what is included/i.test(f.q))?.a ?? "").split(" Third-party")[0];
 const PRIVATE_MORAINE =
   "Yes, on itineraries that include Moraine Lake during its operating season. Transportation arrangements depend on your vehicle option and will be explained before booking, including whether a shuttle transfer is required.";
@@ -385,6 +387,8 @@ CONTENT[PRIVATE_BANFF_YOHO.slug!] = {
     { label: "Group size", value: "Private, up to 14 guests; 12–13 recommended for comfort" },
     { label: "Pricing", value: "Per private van" },
     { label: "Cancellation", value: "Full refund with at least 72 hours’ notice" },
+    // Moved here from the Private Tours card (owner, 2026-12-13).
+    { label: "Airport transfers", value: PRIVATE_AIRPORT_FACT },
   ],
   facts: [
     { label: "Duration", value: "Approximately 10–12 hours" },
@@ -571,6 +575,8 @@ CONTENT[PRIVATE_ICEFIELD.slug!] = {
     { label: "Operating season", value: "Year round · Columbia Icefield in summer, Abraham Lake in winter" },
     { label: "Park admission", value: "Included" },
     { label: "Ice Explorer + Skywalk", value: "Optional combined experience (June 1 – October 10), invoiced separately" },
+    // Moved here from the Private Tours card (owner, 2026-12-13).
+    { label: "Airport transfers", value: PRIVATE_AIRPORT_FACT },
   ],
   highlights: [...ICEFIELD.stops.filter((s) => !/ice explorer|skywalk/i.test(s)), "Ice Explorer + Skywalk (optional, summer)", "Abraham Lake (winter)"],
   inclusions: [

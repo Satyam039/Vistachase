@@ -12,7 +12,6 @@ import { ChevronRight } from "lucide-react";
 import { PrivateTourCard } from "@/components/tours/PrivateTourCard";
 import { PRIVATE_OPTIONS, type PrivateTourOption } from "@/lib/privateTours";
 import { BANFF_YOHO, ICEFIELD, TWO_DAY_PACKAGE, packagePrice } from "@/lib/sharedTours";
-import { PACKAGE_NAMES } from "@/lib/tourNames";
 import { fromPrice } from "@/lib/tours";
 import type { TourWithAvailability } from "@/lib/api/types";
 
@@ -20,6 +19,14 @@ import type { TourWithAvailability } from "@/lib/api/types";
 // from the Shared Tours page (lib/sharedTours.ts); rows it has no value for are left out.
 const SHARED_TWO_DAY: PrivateTourOption = {
   id: "two-day-shared",
+  // Compact card (2026-12-13), same pattern as the private cards; not in the owner's list.
+  card: {
+    tag: "Shared · Multi-day",
+    title: TWO_DAY_PACKAGE.title,
+    line: "Banff and Yoho plus the Icefields Parkway, in a small group.",
+    facts: ["2 days", "Small group", "Banff/Canmore pickup"],
+    photoBadge: "Save 10%",
+  },
   title: TWO_DAY_PACKAGE.title,
   description: TWO_DAY_PACKAGE.description,
   duration: TWO_DAY_PACKAGE.duration,
@@ -52,13 +59,11 @@ export function MultiDayLanding({ tours }: { tours: TourWithAvailability[] }) {
     };
     const shared = packagePrice(price(BANFF_YOHO.slug), price(ICEFIELD.slug)).price;
     return [
-      { option: SHARED_TWO_DAY, price: shared, name: PACKAGE_NAMES[TWO_DAY_PACKAGE.slug], badge: "Shared Tour" },
+      { option: SHARED_TWO_DAY, price: shared },
       ...PRIVATE_OPTIONS.filter((o) => PRIVATE_JOURNEYS.includes(o.id) || o.isCustomPartner).map((o) => ({
         option: o,
         // Packages show the doc's per-day price (as on the Private Tours page).
         price: o.isCustomPartner ? 0 : o.slug && price(o.slug) > 0 ? price(o.slug) : o.priceFrom,
-        name: undefined,
-        badge: undefined,
       })),
     ];
   }, [tours]);
@@ -94,7 +99,7 @@ export function MultiDayLanding({ tours }: { tours: TourWithAvailability[] }) {
         <ul className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3">
           {cards.map((card) => (
             <li key={card.option.id} className="flex min-w-0">
-              <PrivateTourCard option={card.option} calculatedPrice={card.price} name={card.name} badge={card.badge} />
+              <PrivateTourCard option={card.option} calculatedPrice={card.price} />
             </li>
           ))}
         </ul>
