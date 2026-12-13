@@ -833,20 +833,6 @@ export function PackageCheckout({
               </div>
               <p className="mt-3 text-sm font-medium text-obsidian-900">Maximum 12 guests per vehicle each day.</p>
               <p className="mt-1 text-sm text-slate-600">Small groups on each tour, with more time with your guide.</p>
-              {(children > 0 || infants > 0) && (
-                <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-obsidian-900/10 bg-obsidian-50/70 p-3.5 transition-colors hover:bg-obsidian-50">
-                  <input
-                    type="checkbox"
-                    checked={childSeatRequested}
-                    onChange={(e) => setChildSeatRequested(e.target.checked)}
-                    className="mt-1 h-4 w-4 shrink-0 rounded border-obsidian-900/20 text-ocean-700 focus:ring-ocean-500"
-                  />
-                  <span className="flex flex-col gap-0.5 text-sm">
-                    <span className="font-medium text-obsidian-900">Request complimentary child seat or booster</span>
-                    <span className="text-slate-600">Complimentary child seats and boosters are available in limited supply and require advance confirmation by our team.</span>
-                  </span>
-                </label>
-              )}
             </>
           )}
         </Section>
@@ -1047,6 +1033,7 @@ export function PackageCheckout({
                     invalid={Boolean(show("stop"))}
                   />
                 )}
+                <MeetingPoint stop={pickupStops.find((s) => s.id === stopId)} />
                 {vehicle && (
                   <TextInput
                     label="Staying somewhere else? (Canmore & Banff only)"
@@ -1086,6 +1073,7 @@ export function PackageCheckout({
                         invalid={Boolean(show(`stop_${i}`))}
                       />
                     )}
+                    <MeetingPoint stop={pickupStops.find((s) => s.id === tourPickups[i]?.stopId)} />
                     {vehicle && (
                       <TextInput
                         label="Staying somewhere else for this tour? (Canmore & Banff only)"
@@ -1169,7 +1157,21 @@ export function PackageCheckout({
                 ? `Pickup and drop-off are in Banff or Canmore. You can use a different confirmed address for each tour; untick the box above to enter them. We confirm your exact pickup time before each tour.`
                 : "Pickups start at 7:30 AM in Canmore and 8:00 AM in Banff. We confirm your exact pickup time before each tour."}
             </p>
-            <TextArea label="Special requests" isOptional rows={3} maxLength={500} value={requests} onChange={setRequests} placeholder={isFourDay ? "Luggage, dietary needs, mobility, celebrations…" : "Dietary needs, mobility, celebrations…"} />
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-obsidian-900/10 bg-obsidian-50/70 p-3.5 transition-colors hover:bg-obsidian-50">
+              <input
+                type="checkbox"
+                checked={childSeatRequested}
+                onChange={(e) => setChildSeatRequested(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-obsidian-900/20 text-ocean-700 focus:ring-ocean-500"
+              />
+              <span className="flex flex-col gap-0.5 text-sm">
+                <span className="font-medium text-obsidian-900">Request complimentary child seat or booster</span>
+                <span className="text-slate-600">
+                  Limited availability, for {tourWord}. Requires advance confirmation by our team. Please share each child&apos;s age and seat type in Special requests.
+                </span>
+              </span>
+            </label>
+            <TextArea label="Special requests" isOptional rows={3} maxLength={500} value={requests} onChange={setRequests} placeholder={isFourDay ? "Child's age & seat type, luggage, dietary needs, mobility, celebrations…" : "Child's age & seat type, dietary needs, mobility, celebrations…"} />
           </div>
         </Section>
 
@@ -1424,14 +1426,15 @@ export function PackageCheckout({
               {error}
             </p>
           )}
-          <div className="mt-4 space-y-2 text-sm text-white/75">
-            <p className="flex items-start gap-2">
+          <div className="mt-4 space-y-2 text-sm">
+            {/* Colour on the <p> itself: the design system's :where(p) colour would otherwise make it dark on dark. */}
+            <p className="flex items-start gap-2 text-white">
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-summit-300" aria-hidden="true" />
               <span>
                 One secure payment for {tourWord}, with {discountPercent}% savings {seasonalDayPrices ? "on summer tour days " : ""}already included. {cancellationNote}
               </span>
             </p>
-            <p className="pl-6 text-xs leading-relaxed text-white/60">
+            <p className="pl-6 text-sm leading-relaxed text-white/85">
               {vehicle
                 ? `Your private tours run for your group alone: none of ${tourWord === "both tours" ? "them" : `your ${numberWord} tours`} is cancelled for minimum passenger numbers.`
                 : "Neither booked day will be cancelled because of minimum passenger numbers."}{" "}
@@ -1441,6 +1444,18 @@ export function PackageCheckout({
         </div>
       </aside>
     </div>
+  );
+}
+
+/** The chosen hotel's meeting point, as on the single-tour checkout (pickup stop instructions). */
+function MeetingPoint({ stop }: { stop?: PackageStop }) {
+  if (!stop) return null;
+  const where = stop.instructions?.trim() ? stop.instructions.trim().replace(/\.?$/, ".") : "";
+  const timing = /minute/i.test(where)
+    ? "Your driver-guide meets you there; we confirm your exact pickup time before each tour."
+    : "Please wait for your driver-guide here 10 minutes before your exact pickup time. We confirm that time before each tour.";
+  return (
+    <Banner status="info" title={`Meeting point: ${stop.name}`} description={`${where ? `${where} ` : ""}${timing}`} />
   );
 }
 

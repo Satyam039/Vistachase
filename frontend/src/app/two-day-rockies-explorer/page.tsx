@@ -159,6 +159,15 @@ export default async function TwoDayRockiesExplorerPage() {
               Pickup in Banff &amp; Canmore. {PICKUP_TIMES}
             </li>
             <li className="flex gap-3">
+              <Info className="mt-1 h-4 w-4 shrink-0 text-summit-300" aria-hidden="true" />
+              <span>
+                Meeting point: wait for your driver-guide at your hotel&apos;s pickup point (for example, the Main Motor Court / Conference Entrance at Fairmont Banff Springs) 10 minutes before your exact pickup time.{" "}
+                <Link href="/pickup-finder" className="text-white underline underline-offset-2">
+                  Find your hotel&apos;s pickup point
+                </Link>
+              </span>
+            </li>
+            <li className="flex gap-3">
               <BedDouble className="mt-1 h-4 w-4 shrink-0 text-summit-300" aria-hidden="true" />
               Accommodation not included. Guests arrange their own overnight stay.
             </li>
