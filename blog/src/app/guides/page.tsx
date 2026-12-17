@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ArticleGridSkeleton } from "@/components/ArticleGridSkeleton";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { GuideFilterClient } from "@/components/GuideFilterClient";
+import { getPillar } from "@/data/taxonomy";
 import { toCardArticle } from "@/lib/article-queries";
 import { getPublishedArticles } from "@/lib/content-store";
 
@@ -15,6 +17,7 @@ export const metadata: Metadata = {
 
 export default async function GuidesIndexPage() {
   const articles = await getPublishedArticles();
+  const pillar = getPillar("guides");
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Guides" }]} />
@@ -31,6 +34,20 @@ export default async function GuidesIndexPage() {
           seasonal guides across the Rockies.
         </p>
       </header>
+
+      {pillar && (
+        <nav aria-label="Guide groups" className="mt-5 flex flex-wrap gap-2">
+          {pillar.groups.map((group) => (
+            <Link
+              key={group.slug}
+              href={`/topics/guides/${group.slug}`}
+              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-terracotta hover:text-terracotta"
+            >
+              {group.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <div className="mt-8">
         <Suspense fallback={<ArticleGridSkeleton count={6} />}>

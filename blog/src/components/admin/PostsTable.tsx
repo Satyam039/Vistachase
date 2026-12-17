@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Eye, Pencil, Star, Trash2 } from "lucide-react";
 import { deletePostAction, setPostStatusAction } from "@/app/admin/actions";
 import { CATEGORIES } from "@/data/categories";
+import { getChildNode, getGroup, getPillar } from "@/data/taxonomy";
 import { inputClass, secondaryButton } from "@/components/admin/styles";
 import type { Article } from "@/lib/types";
 
@@ -17,9 +18,15 @@ export function PostsTable({ articles }: { articles: Article[] }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [category, setCategory] = useState("all");
+  const [group, setGroup] = useState("all");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const availableGroups = useMemo(
+    () => (category !== "all" ? getPillar(category)?.groups ?? [] : []),
+    [category],
+  );
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -28,10 +35,18 @@ export function PostsTable({ articles }: { articles: Article[] }) {
       if (status === "published" && isDraft) return false;
       if (status === "draft" && !isDraft) return false;
       if (category !== "all" && a.category !== category) return false;
-      if (q && !`${a.title} ${a.slug} ${a.tags.join(" ")}`.toLowerCase().includes(q)) return false;
+      if (group !== "all" && a.group !== group) return false;
+      if (
+        q &&
+        !`${a.title} ${a.slug} ${a.group ?? ""} ${a.childNode ?? ""} ${a.tags.join(" ")}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [articles, query, status, category]);
+  }, [articles, query, status, category, group]);
 
   function run(action: () => Promise<{ ok: boolean; error?: string }>, done: string) {
     startTransition(async () => {
@@ -44,14 +59,14 @@ export function PostsTable({ articles }: { articles: Article[] }) {
 
   return (
     <div className="mt-6">
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
         <label className="block">
           <span className="sr-only">Search posts</span>
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title, address or tag"
+            placeholder="Search by title, address, group or tag"
             className={`${inputClass} mt-0`}
           />
         </label>
@@ -71,13 +86,32 @@ export function PostsTable({ articles }: { articles: Article[] }) {
           <span className="sr-only">Section</span>
           <select
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setGroup("all");
+            }}
             className={`${inputClass} mt-0`}
           >
             <option value="all">All sections</option>
             {CATEGORIES.map((c) => (
               <option key={c.slug} value={c.slug}>
                 {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="sr-only">Parent Group</span>
+          <select
+            value={group}
+            disabled={availableGroups.length === 0}
+            onChange={(e) => setGroup(e.target.value)}
+            className={`${inputClass} mt-0 disabled:opacity-50`}
+          >
+            <option value="all">All groups</option>
+            {availableGroups.map((g) => (
+              <option key={g.slug} value={g.slug}>
+                {g.label}
               </option>
             ))}
           </select>
@@ -102,6 +136,11 @@ export function PostsTable({ articles }: { articles: Article[] }) {
         {rows.map((a) => {
           const isDraft = a.status === "draft";
           const categoryLabel = CATEGORIES.find((c) => c.slug === a.category)?.label ?? a.category;
+          const groupLabel = a.group ? getGroup(a.category, a.group)?.group.label : undefined;
+          const childLabel =
+            a.group && a.childNode
+              ? getChildNode(a.category, a.group, a.childNode)?.child.label
+              : undefined;
           return (
             <li key={a.slug} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:p-4">
               <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -123,7 +162,11 @@ export function PostsTable({ articles }: { articles: Article[] }) {
                     >
                       {isDraft ? "Draft" : "Published"}
                     </span>
-                    <span>{categoryLabel}</span>
+                    <span>
+                      {categoryLabel}
+                      {groupLabel ? ` › ${groupLabel}` : ""}
+                      {childLabel ? ` › ${childLabel}` : ""}
+                    </span>
                     <span>Updated {a.updatedAt}</span>
                     {a.leadStory && (
                       <span className="inline-flex items-center gap-0.5 text-terracotta">

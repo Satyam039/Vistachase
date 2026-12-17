@@ -6,6 +6,7 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { ArticleCard } from "@/components/ArticleCard";
 import { CATEGORIES } from "@/data/categories";
 import { DESTINATIONS } from "@/data/destinations";
+import { getGroup, getPillar } from "@/data/taxonomy";
 import { filterArticles } from "@/lib/article-queries";
 import type { Article, CategorySlug, DestinationSlug, Season } from "@/lib/types";
 
@@ -36,6 +37,8 @@ export function GuideFilterClient({
   const category = (fixedCategory ?? searchParams.get("category") ?? "all") as
     | CategorySlug
     | "all";
+  const group = searchParams.get("group") ?? "all";
+  const childNode = searchParams.get("child") ?? "all";
   const destination = (searchParams.get("destination") ?? "all") as DestinationSlug | "all";
   const season = (searchParams.get("season") ?? "all") as Season | "all";
 
@@ -57,6 +60,12 @@ export function GuideFilterClient({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
 
+  const activePillar = category !== "all" ? getPillar(category) : undefined;
+  const availableGroups = activePillar?.groups ?? [];
+  const activeGroup =
+    category !== "all" && group !== "all" ? getGroup(category, group)?.group : undefined;
+  const availableChildren = activeGroup?.children ?? [];
+
   function updateParams(updates: Record<string, string>) {
     const next = new URLSearchParams(searchParams.toString());
     Object.entries(updates).forEach(([key, value]) => {
@@ -76,71 +85,72 @@ export function GuideFilterClient({
   }
 
   const results = useMemo(
-    () => filterArticles(articles, { q, category, destination, season }),
-    [articles, q, category, destination, season],
+    () => filterArticles(articles, { q, category, group, childNode, destination, season }),
+    [articles, q, category, group, childNode, destination, season],
   );
 
   const activeFilterCount =
     (q.trim() ? 1 : 0) +
     (!fixedCategory && category !== "all" ? 1 : 0) +
+    (group !== "all" ? 1 : 0) +
+    (childNode !== "all" ? 1 : 0) +
     (destination !== "all" ? 1 : 0) +
     (season !== "all" ? 1 : 0);
 
   return (
     <div className="space-y-6">
-      {/* Desktop filter bar + Mobile filter sheet trigger */}
       <div className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          {showQueryInput && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                updateParams({ q: draftQuery.trim() });
-              }}
-              className="flex flex-1 flex-col gap-2 sm:flex-row"
-            >
-              <label htmlFor="guide-keyword" className="sr-only">
-                Filter guides by keyword
-              </label>
-              <input
-                id="guide-keyword"
-                type="search"
-                value={draftQuery}
-                onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Filter by topic, lake, trail, or hotel..."
-                className="min-h-[44px] flex-1 rounded-md border border-border bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted"
-              />
-              <button
-                type="submit"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-evergreen px-4 text-sm font-medium text-evergreen-ink transition-opacity hover:opacity-90"
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            {showQueryInput && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  updateParams({ q: draftQuery.trim() });
+                }}
+                className="flex flex-1 flex-col gap-2 sm:flex-row"
               >
-                Apply
-              </button>
-            </form>
-          )}
+                <label htmlFor="guide-keyword" className="sr-only">
+                  Filter guides by keyword
+                </label>
+                <input
+                  id="guide-keyword"
+                  type="search"
+                  value={draftQuery}
+                  onChange={(e) => setDraftQuery(e.target.value)}
+                  placeholder="Filter by topic, lake, trail, or hotel..."
+                  className="min-h-[44px] flex-1 rounded-md border border-border bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-evergreen px-4 text-sm font-medium text-evergreen-ink transition-opacity hover:opacity-90"
+                >
+                  Apply
+                </button>
+              </form>
+            )}
 
-          {/* Mobile sheet trigger */}
-          <div className="flex items-center justify-between gap-3 lg:hidden">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md border border-border bg-canvas px-4 text-sm font-medium text-ink"
-            >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
-            </button>
-            {activeFilterCount > 0 && (
+            <div className="flex items-center justify-between gap-3 lg:hidden">
               <button
                 type="button"
-                onClick={resetAll}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-border px-4 text-sm font-medium text-terracotta"
+                onClick={() => setDrawerOpen(true)}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md border border-border bg-canvas px-4 text-sm font-medium text-ink"
               >
-                Reset
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
               </button>
-            )}
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAll}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-border px-4 text-sm font-medium text-terracotta"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Desktop select controls */}
           <div className="hidden lg:flex lg:flex-wrap lg:items-end lg:gap-3">
             {!fixedCategory && (
               <div>
@@ -148,16 +158,66 @@ export function GuideFilterClient({
                   htmlFor="filter-category"
                   className="mb-1 block text-xs font-medium text-ink-muted"
                 >
-                  Topic
+                  Section
                 </label>
                 <select
                   id="filter-category"
                   value={category}
-                  onChange={(e) => updateParams({ category: e.target.value })}
+                  onChange={(e) =>
+                    updateParams({ category: e.target.value, group: "all", child: "all" })
+                  }
+                  className="min-h-[44px] rounded-md border border-border bg-canvas px-3 text-sm text-ink"
+                >
+                  <option value="all">All sections</option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {availableGroups.length > 0 && (
+              <div>
+                <label
+                  htmlFor="filter-group"
+                  className="mb-1 block text-xs font-medium text-ink-muted"
+                >
+                  Group
+                </label>
+                <select
+                  id="filter-group"
+                  value={group}
+                  onChange={(e) => updateParams({ group: e.target.value, child: "all" })}
+                  className="min-h-[44px] rounded-md border border-border bg-canvas px-3 text-sm text-ink"
+                >
+                  <option value="all">All groups</option>
+                  {availableGroups.map((g) => (
+                    <option key={g.slug} value={g.slug}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {availableChildren.length > 0 && (
+              <div>
+                <label
+                  htmlFor="filter-child"
+                  className="mb-1 block text-xs font-medium text-ink-muted"
+                >
+                  Topic
+                </label>
+                <select
+                  id="filter-child"
+                  value={childNode}
+                  onChange={(e) => updateParams({ child: e.target.value })}
                   className="min-h-[44px] rounded-md border border-border bg-canvas px-3 text-sm text-ink"
                 >
                   <option value="all">All topics</option>
-                  {CATEGORIES.map((c) => (
+                  {availableChildren.map((c) => (
                     <option key={c.slug} value={c.slug}>
                       {c.label}
                     </option>
@@ -221,7 +281,6 @@ export function GuideFilterClient({
           </div>
         </div>
 
-        {/* Applied filter chips + count */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-ink-muted">
           <p role="status" aria-live="polite">
             Showing <strong className="text-ink">{results.length}</strong>{" "}
@@ -243,10 +302,30 @@ export function GuideFilterClient({
               {!fixedCategory && category !== "all" && (
                 <button
                   type="button"
-                  onClick={() => updateParams({ category: "all" })}
+                  onClick={() => updateParams({ category: "all", group: "all", child: "all" })}
                   className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-border bg-canvas px-3 text-ink hover:bg-surface-muted"
                 >
-                  Topic: {category}
+                  Section: {activePillar?.label ?? category}
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              {group !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => updateParams({ group: "all", child: "all" })}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-border bg-canvas px-3 text-ink hover:bg-surface-muted"
+                >
+                  Group: {activeGroup?.label ?? group}
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              {childNode !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => updateParams({ child: "all" })}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-border bg-canvas px-3 text-ink hover:bg-surface-muted"
+                >
+                  Topic: {childNode}
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
@@ -275,7 +354,6 @@ export function GuideFilterClient({
         </div>
       </div>
 
-      {/* Results or Empty state */}
       {results.length === 0 ? (
         <div
           role="status"
@@ -311,7 +389,6 @@ export function GuideFilterClient({
         </div>
       )}
 
-      {/* Full-width mobile filter sheet */}
       {drawerOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end bg-black/50 lg:hidden"
@@ -321,7 +398,7 @@ export function GuideFilterClient({
             role="dialog"
             aria-modal="true"
             aria-label="Filter guides"
-            className="w-full rounded-t-2xl border-t border-border bg-canvas p-6 shadow-xl"
+            className="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl border-t border-border bg-canvas p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border pb-4">
@@ -344,16 +421,66 @@ export function GuideFilterClient({
                     htmlFor="mobile-filter-category"
                     className="mb-1.5 block text-sm font-medium text-ink"
                   >
-                    Topic
+                    Section
                   </label>
                   <select
                     id="mobile-filter-category"
                     value={category}
-                    onChange={(e) => updateParams({ category: e.target.value })}
+                    onChange={(e) =>
+                      updateParams({ category: e.target.value, group: "all", child: "all" })
+                    }
+                    className="min-h-[44px] w-full rounded-md border border-border bg-surface px-3 text-base text-ink"
+                  >
+                    <option value="all">All sections</option>
+                    {CATEGORIES.map((c) => (
+                      <option key={c.slug} value={c.slug}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {availableGroups.length > 0 && (
+                <div>
+                  <label
+                    htmlFor="mobile-filter-group"
+                    className="mb-1.5 block text-sm font-medium text-ink"
+                  >
+                    Group
+                  </label>
+                  <select
+                    id="mobile-filter-group"
+                    value={group}
+                    onChange={(e) => updateParams({ group: e.target.value, child: "all" })}
+                    className="min-h-[44px] w-full rounded-md border border-border bg-surface px-3 text-base text-ink"
+                  >
+                    <option value="all">All groups</option>
+                    {availableGroups.map((g) => (
+                      <option key={g.slug} value={g.slug}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {availableChildren.length > 0 && (
+                <div>
+                  <label
+                    htmlFor="mobile-filter-child"
+                    className="mb-1.5 block text-sm font-medium text-ink"
+                  >
+                    Topic
+                  </label>
+                  <select
+                    id="mobile-filter-child"
+                    value={childNode}
+                    onChange={(e) => updateParams({ child: e.target.value })}
                     className="min-h-[44px] w-full rounded-md border border-border bg-surface px-3 text-base text-ink"
                   >
                     <option value="all">All topics</option>
-                    {CATEGORIES.map((c) => (
+                    {availableChildren.map((c) => (
                       <option key={c.slug} value={c.slug}>
                         {c.label}
                       </option>

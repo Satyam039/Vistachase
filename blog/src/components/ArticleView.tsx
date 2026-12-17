@@ -7,6 +7,7 @@ import { OfferCard } from "@/components/OfferCard";
 import { getCategoryMeta } from "@/data/categories";
 import { getDestination } from "@/data/destinations";
 import { getOffersByIds } from "@/data/offers";
+import { getChildNode, getGroup } from "@/data/taxonomy";
 import type { Article } from "@/lib/types";
 
 function formatLongDate(iso: string) {
@@ -30,6 +31,11 @@ export function ArticleView({
   const category = getCategoryMeta(article.category);
   const destination = getDestination(article.destination);
   const offers = getOffersByIds(article.offerIds);
+  const groupInfo = article.group ? getGroup(article.category, article.group) : undefined;
+  const childInfo =
+    article.group && article.childNode
+      ? getChildNode(article.category, article.group, article.childNode)
+      : undefined;
   const showToc = article.sections.length >= 2;
 
   const articleJsonLd = {
@@ -63,6 +69,14 @@ export function ArticleView({
         items={[
           { label: "Home", href: "/" },
           { label: category.label, href: category.href },
+          ...(groupInfo
+            ? [
+                {
+                  label: groupInfo.group.label,
+                  href: `/topics/${category.slug}/${groupInfo.group.slug}`,
+                },
+              ]
+            : []),
           { label: article.title },
         ]}
       />
@@ -153,17 +167,45 @@ export function ArticleView({
                 ))}
               </ol>
 
-              {destination && (
-                <div className="mt-5 border-t border-border pt-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                    Destination Hub
-                  </p>
-                  <Link
-                    href={`/destinations/${destination.slug}`}
-                    className="mt-1 inline-flex min-h-[36px] items-center text-sm font-medium text-ink hover:text-terracotta hover:underline"
-                  >
-                    Explore {destination.name} guides &rarr;
-                  </Link>
+              {(groupInfo || destination) && (
+                <div className="mt-5 space-y-4 border-t border-border pt-4">
+                  {groupInfo && (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                        Topic Group
+                      </p>
+                      <Link
+                        href={`/topics/${category.slug}/${groupInfo.group.slug}`}
+                        className="mt-1 inline-flex min-h-[32px] items-center text-sm font-medium text-ink hover:text-terracotta hover:underline"
+                      >
+                        {groupInfo.group.label}
+                      </Link>
+                      {childInfo && (
+                        <p className="mt-0.5 text-xs text-ink-muted">
+                          <Link
+                            href={`/topics/${category.slug}/${groupInfo.group.slug}?child=${childInfo.child.slug}`}
+                            className="hover:text-terracotta hover:underline"
+                          >
+                            {childInfo.child.label}
+                          </Link>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {destination && (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                        Destination Hub
+                      </p>
+                      <Link
+                        href={`/destinations/${destination.slug}`}
+                        className="mt-1 inline-flex min-h-[36px] items-center text-sm font-medium text-ink hover:text-terracotta hover:underline"
+                      >
+                        Explore {destination.name} guides &rarr;
+                      </Link>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

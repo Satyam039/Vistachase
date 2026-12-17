@@ -13,6 +13,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Private vehicles remain banned on Moraine Lake Road year-round. Here is how Parks Canada shuttles, Roam Transit, cycling, and licensed tours actually work.",
     category: "guides",
+    group: "attraction-guides",
+    childNode: "complete-moraine-lake-visitor-guide",
     destination: "moraine-lake",
     season: "summer",
     tags: ["moraine-lake", "shuttles", "parking", "parks-canada"],
@@ -79,6 +81,9 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "A geographic five-day loop linking Banff town, Lake Louise, Yoho's Emerald Lake, and the Icefields Parkway corridor without wasted highway miles.",
     category: "guides",
+    group: "travel-planning-guides",
+    childNode: "canada-travel-itineraries",
+    secondaryChildNodes: ["how-many-days-to-spend-in-banff"],
     destination: "banff",
     season: "summer",
     tags: ["itinerary", "banff", "yoho", "jasper", "icefields-parkway"],
@@ -145,6 +150,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Twenty minutes apart on the Trans-Canada Highway, Banff and Canmore feel strikingly different. Here is an honest look at walkability, space, parking, and access.",
     category: "stay",
+    group: "destination-based-hotel-pages",
+    childNode: "best-hotels-in-banff",
     destination: "canmore",
     season: "all-season",
     tags: ["canmore", "banff", "hotels", "base-town"],
@@ -195,6 +202,9 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Both date back to Canada's railway era, yet one is a full resort two kilometres from Banff Avenue and the other sits right on a glacial shoreline.",
     category: "stay",
+    group: "famous-hotels-resorts",
+    childNode: "fairmont-banff-springs-banff",
+    secondaryChildNodes: ["fairmont-chateau-lake-louise-lake-louise"],
     destination: "lake-louise",
     season: "all-season",
     tags: ["hotels", "fairmont", "banff", "lake-louise"],
@@ -242,6 +252,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Walk past the crowded Lake Louise shoreline onto ancient glacial moraine and up to a historic stone teahouse beneath hanging icefields.",
     category: "things-to-do",
+    group: "outdoor-adventures",
+    childNode: "hiking",
     destination: "lake-louise",
     season: "summer",
     tags: ["hiking", "lake-louise", "teahouse", "trails"],
@@ -285,6 +297,9 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Heading to Calgary for a 2027 conference, trade show, or festival? Here is how to pair city sessions with realistic Banff and Canmore extensions.",
     category: "events",
+    group: "events-by-destination",
+    childNode: "calgary-events",
+    secondaryChildNodes: ["banff-events"],
     destination: "banff",
     season: "all-season",
     tags: ["calgary-2027", "conferences", "airport-transfers", "events"],
@@ -336,6 +351,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Every autumn, mountaineers, filmmakers, and readers fill Banff Centre theatres. How to navigate screenings, town talks, and late-autumn trail conditions.",
     category: "events",
+    group: "annual-events",
+    childNode: "banff-centre-mountain-film-and-book-festival",
     destination: "banff",
     season: "fall",
     tags: ["events", "film-festival", "banff-centre", "autumn"],
@@ -377,6 +394,9 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Where to pick up dependable espresso, warm pastries, and packable sandwiches before catching a 7:00 a.m. shuttle or Bow Valley trailhead.",
     category: "eat-drink",
+    group: "dining-categories",
+    childNode: "cafes-and-coffee-shops",
+    secondaryChildNodes: ["bakeries-and-desserts"],
     destination: "banff",
     season: "all-season",
     tags: ["coffee", "bakeries", "breakfast", "banff", "canmore"],
@@ -421,6 +441,9 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "From local taprooms in Canmore's industrial arts district to walkable Bow Valley patios in downtown Banff, how to skip long waits after a big hike.",
     category: "eat-drink",
+    group: "bars-drinks",
+    childNode: "breweries",
+    secondaryChildNodes: ["best-bars-in-banff"],
     destination: "canmore",
     season: "all-season",
     tags: ["restaurants", "breweries", "dining", "canmore", "banff"],
@@ -461,6 +484,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Mile-by-mile highlights along Highway 93N—Bow Lake, Peyto Lake, Mistaya Canyon, Columbia Icefield, and Athabasca Falls—with realistic drive times.",
     category: "things-to-do",
+    group: "things-to-do-by-attraction",
+    childNode: "things-to-do-along-icefields-parkway",
     destination: "jasper",
     season: "summer",
     tags: ["icefields-parkway", "peyto-lake", "jasper", "scenic-drive"],
@@ -512,6 +537,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "How to walk Johnston Canyon's Lower Falls, Upper Falls, and the Ink Pots in summer or winter without circling the parking lot.",
     category: "things-to-do",
+    group: "things-to-do-by-attraction",
+    childNode: "things-to-do-at-johnston-canyon",
     destination: "banff",
     season: "all-season",
     tags: ["johnston-canyon", "hiking", "bow-valley-parkway", "waterfalls"],
@@ -553,6 +580,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Twenty minutes west of Lake Louise, Yoho National Park delivers dramatic waterfalls and quieter lakeside loops.",
     category: "destinations",
+    group: "national-parks",
+    childNode: "yoho-national-park",
     destination: "yoho",
     season: "summer",
     tags: ["yoho", "emerald-lake", "takakkaw-falls", "day-trip"],
@@ -598,6 +627,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "How to spend three crisp winter days in Banff without skiing—combining frozen waterfalls, Abraham Lake bubbles, sleigh trails, and evening hot springs.",
     category: "guides",
+    group: "seasonal-guides",
+    childNode: "banff-in-winter",
     destination: "banff",
     season: "winter",
     tags: ["winter", "itinerary", "abraham-lake", "snowshoeing"],
@@ -644,6 +675,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "For roughly two weeks every September, subalpine larch needles turn bright gold above Moraine Lake and Lake Louise. How to catch peak color responsibly.",
     category: "things-to-do",
+    group: "seasonal-activities",
+    childNode: "autumn-and-fall-colours",
     destination: "moraine-lake",
     season: "fall",
     tags: ["fall", "larch-valley", "hiking", "moraine-lake"],
@@ -684,6 +717,9 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Where visitor-pay parking applies in downtown Banff, how the free Train Station intercept lot works, and how to move around town without circling.",
     category: "guides",
+    group: "practical-travel-guides",
+    childNode: "public-transit-vs-rental-cars",
+    secondaryChildNodes: ["national-park-pass-guides"],
     destination: "banff",
     season: "all-season",
     tags: ["parking", "roam-transit", "banff-town", "logistics"],
@@ -724,6 +760,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Mountain weather changes by 15°C between downtown Banff and alpine passes. Here is what actually earns space in your daypack.",
     category: "guides",
+    group: "practical-travel-guides",
+    childNode: "what-to-pack-for-canada",
     destination: "banff",
     season: "all-season",
     tags: ["packing", "weather", "gear", "layers"],
@@ -764,6 +802,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "Two and a half hours north of Lake Louise, Jasper rewards slower travel with glacial canyons, Maligne Valley wildlife, and certified dark skies.",
     category: "destinations",
+    group: "national-parks",
+    childNode: "jasper-national-park",
     destination: "jasper",
     season: "summer",
     tags: ["jasper", "maligne-lake", "dark-sky", "stargazing"],
@@ -809,6 +849,8 @@ export const SEED_ARTICLES: Article[] = [
     excerpt:
       "When alpine alpenglow hits the Victoria Glacier, why afternoon sun saturates turquoise glacial flour, and how to avoid tripod congestion.",
     category: "things-to-do",
+    group: "outdoor-adventures",
+    childNode: "photography",
     destination: "lake-louise",
     season: "summer",
     tags: ["photography", "sunrise", "lake-louise", "moraine-lake"],

@@ -6,6 +6,11 @@ function byUpdatedDesc(a: Article, b: Article) {
   return b.updatedAt.localeCompare(a.updatedAt);
 }
 
+export function articleMatchesChild(article: Article, childSlug: string): boolean {
+  if (article.childNode === childSlug) return true;
+  return Boolean(article.secondaryChildNodes?.includes(childSlug));
+}
+
 export function articlesByCategory(articles: Article[], category: CategorySlug): Article[] {
   return articles.filter((article) => article.category === category).sort(byUpdatedDesc);
 }
@@ -19,6 +24,8 @@ export function filterArticles(
   params: {
     q?: string;
     category?: CategorySlug | "all";
+    group?: string | "all";
+    childNode?: string | "all";
     destination?: DestinationSlug | "all";
     season?: Season | "all";
   },
@@ -27,6 +34,16 @@ export function filterArticles(
   return articles
     .filter((article) => {
       if (params.category && params.category !== "all" && article.category !== params.category) {
+        return false;
+      }
+      if (params.group && params.group !== "all" && article.group !== params.group) {
+        return false;
+      }
+      if (
+        params.childNode &&
+        params.childNode !== "all" &&
+        !articleMatchesChild(article, params.childNode)
+      ) {
         return false;
       }
       if (
@@ -46,6 +63,9 @@ export function filterArticles(
           article.kicker,
           article.destination,
           article.category,
+          article.group ?? "",
+          article.childNode ?? "",
+          ...(article.secondaryChildNodes ?? []),
           ...article.tags,
         ]
           .join(" ")
@@ -62,7 +82,9 @@ export function relatedArticles(articles: Article[], article: Article, limit = 3
     .filter((candidate) => candidate.slug !== article.slug)
     .map((candidate) => {
       let score = 0;
-      if (candidate.destination === article.destination) score += 3;
+      if (article.childNode && candidate.childNode === article.childNode) score += 4;
+      if (article.group && candidate.group === article.group) score += 3;
+      if (candidate.destination === article.destination) score += 2;
       if (candidate.category === article.category) score += 2;
       if (candidate.season === article.season) score += 1;
       score += candidate.tags.filter((t) => article.tags.includes(t)).length;

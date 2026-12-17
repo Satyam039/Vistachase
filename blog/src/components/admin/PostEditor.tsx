@@ -14,6 +14,7 @@ import {
   primaryButton,
   secondaryButton,
 } from "@/components/admin/styles";
+import { TAXONOMY_TREE, getGroup, getPillar } from "@/data/taxonomy";
 import type { MediaItem } from "@/lib/admin/media";
 import type { Article, ArticleStatus, CategorySlug, DestinationSlug, Season } from "@/lib/types";
 
@@ -45,6 +46,9 @@ interface Draft {
   kicker: string;
   excerpt: string;
   category: CategorySlug;
+  group: string;
+  childNode: string;
+  secondaryChildNodes: string[];
   destination: DestinationSlug;
   season: Season;
   tags: string;
@@ -80,12 +84,17 @@ function emptySection(): SectionDraft {
 
 function toDraft(article: Article | undefined, today: string): Draft {
   if (!article) {
+    const defaultPillar = getPillar("guides") ?? TAXONOMY_TREE[0];
+    const defaultGroup = defaultPillar.groups[0];
     return {
       title: "",
       slug: "",
       kicker: "",
       excerpt: "",
-      category: "guides",
+      category: defaultPillar.slug,
+      group: defaultGroup.slug,
+      childNode: defaultGroup.children[0].slug,
+      secondaryChildNodes: [],
       destination: "banff",
       season: "all-season",
       tags: "",
@@ -100,12 +109,23 @@ function toDraft(article: Article | undefined, today: string): Draft {
       sections: [emptySection()],
     };
   }
+  const pillar = getPillar(article.category) ?? TAXONOMY_TREE[0];
+  const groupObj =
+    (article.group ? getGroup(pillar.slug, article.group)?.group : undefined) ?? pillar.groups[0];
+  const childSlug =
+    article.childNode && groupObj.children.some((c) => c.slug === article.childNode)
+      ? article.childNode
+      : groupObj.children[0].slug;
+
   return {
     title: article.title,
     slug: article.slug,
     kicker: article.kicker,
     excerpt: article.excerpt,
     category: article.category,
+    group: groupObj.slug,
+    childNode: childSlug,
+    secondaryChildNodes: article.secondaryChildNodes ?? [],
     destination: article.destination,
     season: article.season,
     tags: article.tags.join(", "),
@@ -191,6 +211,57 @@ export function PostEditor({
       if (key === "title" && !slugTouched) next.slug = slugify(String(value));
       return next;
     });
+  }
+
+  const currentPillar = getPillar(draft.category) ?? TAXONOMY_TREE[0];
+  const currentGroup =
+    currentPillar.groups.find((g) => g.slug === draft.group) ?? currentPillar.groups[0];
+  const currentChild =
+    currentGroup.children.find((c) => c.slug === draft.childNode) ?? currentGroup.children[0];
+
+  function selectCategory(nextCategory: CategorySlug) {
+    const nextPillar = getPillar(nextCategory) ?? TAXONOMY_TREE[0];
+    const nextGroup = nextPillar.groups[0];
+    setDirty(true);
+    setDraft((d) => ({
+      ...d,
+      category: nextPillar.slug,
+      group: nextGroup.slug,
+      childNode: nextGroup.children[0].slug,
+      secondaryChildNodes: [],
+    }));
+  }
+
+  function selectGroup(nextGroupSlug: string) {
+    const nextGroup = currentPillar.groups.find((g) => g.slug === nextGroupSlug);
+    if (!nextGroup) return;
+    setDirty(true);
+    setDraft((d) => ({
+      ...d,
+      group: nextGroup.slug,
+      childNode: nextGroup.children[0].slug,
+      secondaryChildNodes: [],
+    }));
+  }
+
+  function selectChild(nextChildSlug: string) {
+    setDirty(true);
+    setDraft((d) => ({
+      ...d,
+      childNode: nextChildSlug,
+      secondaryChildNodes: d.secondaryChildNodes.filter((c) => c !== nextChildSlug),
+    }));
+  }
+
+  function toggleSecondaryChild(slugValue: string) {
+    if (slugValue === currentChild.slug) return;
+    setDirty(true);
+    setDraft((d) => ({
+      ...d,
+      secondaryChildNodes: d.secondaryChildNodes.includes(slugValue)
+        ? d.secondaryChildNodes.filter((c) => c !== slugValue)
+        : [...d.secondaryChildNodes, slugValue],
+    }));
   }
 
   function setSection(key: string, patch: Partial<SectionDraft>) {
@@ -571,13 +642,91 @@ export function PostEditor({
             </label>
 
             <label className="block">
-              <span className={labelText}>Section of the site</span>
-              <select value={draft.category} onChange={(e) => set("category", e.target.value as CategorySlug)} className={inputClass}>
+              <span className={labelText}>Section of the site (Level 0)</span>
+              <select value={draft.category} onChange={(e) => selectCategory(e.target.value as CategorySlug)} className={inputClass}>
                 {categories.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
             </label>
+
+            <div className="space-y-3 rounded-lg border border-border bg-canvas/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-terracotta">
+                  Parent Group (Level 1)
+                </span>
+                <span className="shrink-0 rounded bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink">
+                  Group
+                </span>
+              </div>
+              <select
+                aria-label="Parent Group (Level 1)"
+                value={currentGroup.slug}
+                onChange={(e) => selectGroup(e.target.value)}
+                className={`${inputClass} mt-0`}
+              >
+                {currentPillar.groups.map((g) => (
+                  <option key={g.slug} value={g.slug}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-xs font-semibold uppercase tracking-wider text-ink">
+                  Child Node (Level 2)
+                </span>
+                <span className="shrink-0 rounded bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink">
+                  Children
+                </span>
+              </div>
+              <select
+                aria-label="Primary Child Node (Level 2)"
+                value={currentChild.slug}
+                onChange={(e) => selectChild(e.target.value)}
+                className={`${inputClass} mt-0`}
+              >
+                {currentGroup.children.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+
+              <div>
+                <p className="text-[11px] font-medium text-ink-muted">
+                  Additional Child Nodes in {currentGroup.label} (optional)
+                </p>
+                <div className="mt-1.5 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+                  {currentGroup.children
+                    .filter((c) => c.slug !== currentChild.slug)
+                    .map((c) => {
+                      const active = draft.secondaryChildNodes.includes(c.slug);
+                      return (
+                        <button
+                          key={c.slug}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleSecondaryChild(c.slug)}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                            active
+                              ? "border-evergreen bg-evergreen font-medium text-evergreen-ink"
+                              : "border-border bg-surface text-ink hover:border-terracotta"
+                          }`}
+                        >
+                          {c.label}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+
+              <p className="border-t border-border pt-2 text-[11px] text-ink-muted">
+                Path: <strong className="text-ink">{currentPillar.label}</strong> &rsaquo;{" "}
+                <strong className="text-terracotta">{currentGroup.label}</strong> &rsaquo;{" "}
+                <strong className="text-ink">{currentChild.label}</strong>
+              </p>
+            </div>
             <label className="block">
               <span className={labelText}>Destination</span>
               <select value={draft.destination} onChange={(e) => set("destination", e.target.value as DestinationSlug)} className={inputClass}>
