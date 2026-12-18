@@ -14,9 +14,9 @@ import {
   primaryButton,
   secondaryButton,
 } from "@/components/admin/styles";
-import { TAXONOMY_TREE, getGroup, getPillar } from "@/data/taxonomy";
+import { getGroup, getPillar } from "@/data/taxonomy";
 import type { MediaItem } from "@/lib/admin/media";
-import type { Article, ArticleStatus, CategorySlug, DestinationSlug, Season } from "@/lib/types";
+import type { Article, ArticleStatus, CategorySlug, DestinationSlug, Season, TaxonomyPillar } from "@/lib/types";
 
 interface Option<T extends string = string> {
   value: T;
@@ -82,9 +82,9 @@ function emptySection(): SectionDraft {
   return { key: newKey(), heading: "", body: "", bullets: "", tip: "", imageSrc: "", imageAlt: "", imageCaption: "" };
 }
 
-function toDraft(article: Article | undefined, today: string): Draft {
+function toDraft(article: Article | undefined, today: string, taxonomy: TaxonomyPillar[]): Draft {
   if (!article) {
-    const defaultPillar = getPillar("guides") ?? TAXONOMY_TREE[0];
+    const defaultPillar = getPillar(taxonomy, "guides") ?? taxonomy[0];
     const defaultGroup = defaultPillar.groups[0];
     return {
       title: "",
@@ -109,9 +109,9 @@ function toDraft(article: Article | undefined, today: string): Draft {
       sections: [emptySection()],
     };
   }
-  const pillar = getPillar(article.category) ?? TAXONOMY_TREE[0];
+  const pillar = getPillar(taxonomy, article.category) ?? taxonomy[0];
   const groupObj =
-    (article.group ? getGroup(pillar.slug, article.group)?.group : undefined) ?? pillar.groups[0];
+    (article.group ? getGroup(taxonomy, pillar.slug, article.group)?.group : undefined) ?? pillar.groups[0];
   const childSlug =
     article.childNode && groupObj.children.some((c) => c.slug === article.childNode)
       ? article.childNode
@@ -175,6 +175,7 @@ export function PostEditor({
   destinations,
   seasons,
   offers,
+  taxonomy,
 }: {
   article?: Article;
   today: string;
@@ -183,11 +184,12 @@ export function PostEditor({
   destinations: Option<DestinationSlug>[];
   seasons: Option<Season>[];
   offers: Option[];
+  taxonomy: TaxonomyPillar[];
 }) {
   const router = useRouter();
   const isNew = !article;
   const currentStatus: ArticleStatus = article?.status === "draft" || isNew ? "draft" : "published";
-  const initial = useMemo(() => toDraft(article, today), [article, today]);
+  const initial = useMemo(() => toDraft(article, today, taxonomy), [article, today, taxonomy]);
   const [draft, setDraft] = useState<Draft>(initial);
   const [slugTouched, setSlugTouched] = useState(!isNew);
   const [media, setMedia] = useState(initialMedia);
@@ -213,14 +215,14 @@ export function PostEditor({
     });
   }
 
-  const currentPillar = getPillar(draft.category) ?? TAXONOMY_TREE[0];
+  const currentPillar = getPillar(taxonomy, draft.category) ?? taxonomy[0];
   const currentGroup =
     currentPillar.groups.find((g) => g.slug === draft.group) ?? currentPillar.groups[0];
   const currentChild =
     currentGroup.children.find((c) => c.slug === draft.childNode) ?? currentGroup.children[0];
 
   function selectCategory(nextCategory: CategorySlug) {
-    const nextPillar = getPillar(nextCategory) ?? TAXONOMY_TREE[0];
+    const nextPillar = getPillar(taxonomy, nextCategory) ?? taxonomy[0];
     const nextGroup = nextPillar.groups[0];
     setDirty(true);
     setDraft((d) => ({

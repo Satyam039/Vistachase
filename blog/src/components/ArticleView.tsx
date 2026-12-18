@@ -8,6 +8,7 @@ import { getCategoryMeta } from "@/data/categories";
 import { getDestination } from "@/data/destinations";
 import { getOffersByIds } from "@/data/offers";
 import { getChildNode, getGroup } from "@/data/taxonomy";
+import { getTaxonomy } from "@/lib/content-store";
 import type { Article } from "@/lib/types";
 
 function formatLongDate(iso: string) {
@@ -19,7 +20,7 @@ function formatLongDate(iso: string) {
 }
 
 /** The full post page. Used by /guides/[slug] and by the admin preview. */
-export function ArticleView({
+export async function ArticleView({
   article,
   related,
   publisherName,
@@ -31,10 +32,11 @@ export function ArticleView({
   const category = getCategoryMeta(article.category);
   const destination = getDestination(article.destination);
   const offers = getOffersByIds(article.offerIds);
-  const groupInfo = article.group ? getGroup(article.category, article.group) : undefined;
+  const taxonomy = await getTaxonomy();
+  const groupInfo = article.group ? getGroup(taxonomy, article.category, article.group) : undefined;
   const childInfo =
     article.group && article.childNode
-      ? getChildNode(article.category, article.group, article.childNode)
+      ? getChildNode(taxonomy, article.category, article.group, article.childNode)
       : undefined;
   const showToc = article.sections.length >= 2;
 

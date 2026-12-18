@@ -4,7 +4,7 @@ import { requireAdminPage } from "@/lib/admin/auth";
 import { editorOptions } from "@/lib/admin/editor-options";
 import { listMedia } from "@/lib/admin/media";
 import { today } from "@/lib/admin/validate";
-import { getArticle } from "@/lib/content-store";
+import { getArticle, getTaxonomy } from "@/lib/content-store";
 
 export default async function EditPostPage({ params }: { params: Promise<{ slug: string }> }) {
   await requireAdminPage();
@@ -18,6 +18,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ slug:
       today={today()}
       media={await listMedia()}
       {...editorOptions()}
+      taxonomy={await getTaxonomy()}
     />
   );
 }

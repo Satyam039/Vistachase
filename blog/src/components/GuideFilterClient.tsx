@@ -8,7 +8,7 @@ import { CATEGORIES } from "@/data/categories";
 import { DESTINATIONS } from "@/data/destinations";
 import { getGroup, getPillar } from "@/data/taxonomy";
 import { filterArticles } from "@/lib/article-queries";
-import type { Article, CategorySlug, DestinationSlug, Season } from "@/lib/types";
+import type { Article, CategorySlug, DestinationSlug, Season, TaxonomyPillar } from "@/lib/types";
 
 const SEASONS: { value: Season | "all"; label: string }[] = [
   { value: "all", label: "All seasons" },
@@ -20,11 +20,13 @@ const SEASONS: { value: Season | "all"; label: string }[] = [
 
 export function GuideFilterClient({
   articles,
+  taxonomy,
   fixedCategory,
   showQueryInput = true,
   initialQuery = "",
 }: {
   articles: Article[];
+  taxonomy: TaxonomyPillar[];
   fixedCategory?: CategorySlug;
   showQueryInput?: boolean;
   initialQuery?: string;
@@ -60,10 +62,10 @@ export function GuideFilterClient({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
 
-  const activePillar = category !== "all" ? getPillar(category) : undefined;
+  const activePillar = category !== "all" ? getPillar(taxonomy, category) : undefined;
   const availableGroups = activePillar?.groups ?? [];
   const activeGroup =
-    category !== "all" && group !== "all" ? getGroup(category, group)?.group : undefined;
+    category !== "all" && group !== "all" ? getGroup(taxonomy, category, group)?.group : undefined;
   const availableChildren = activeGroup?.children ?? [];
 
   function updateParams(updates: Record<string, string>) {

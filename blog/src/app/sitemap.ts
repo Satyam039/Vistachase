@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getPublishedArticles } from "@/lib/content-store";
+import { getPublishedArticles, getTaxonomy } from "@/lib/content-store";
 import { DESTINATIONS } from "@/data/destinations";
 import { getAllGroupParams } from "@/data/taxonomy";
 
@@ -22,7 +22,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: new Date("2026-12-01"),
   }));
 
-  const groupRoutes = getAllGroupParams().map(({ pillar, group }) => ({
+  const published = await getPublishedArticles();
+  const groupRoutes = getAllGroupParams(await getTaxonomy())
+    .filter(({ pillar, group }) => published.some((a) => a.category === pillar && a.group === group))
+    .map(({ pillar, group }) => ({
     url: `${BASE}/topics/${pillar}/${group}`,
     lastModified: new Date("2026-12-01"),
   }));

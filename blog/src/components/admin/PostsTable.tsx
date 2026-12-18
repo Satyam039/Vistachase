@@ -9,11 +9,17 @@ import { deletePostAction, setPostStatusAction } from "@/app/admin/actions";
 import { CATEGORIES } from "@/data/categories";
 import { getChildNode, getGroup, getPillar } from "@/data/taxonomy";
 import { inputClass, secondaryButton } from "@/components/admin/styles";
-import type { Article } from "@/lib/types";
+import type { Article, TaxonomyPillar } from "@/lib/types";
 
 type StatusFilter = "all" | "published" | "draft";
 
-export function PostsTable({ articles }: { articles: Article[] }) {
+export function PostsTable({
+  articles,
+  taxonomy,
+}: {
+  articles: Article[];
+  taxonomy: TaxonomyPillar[];
+}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -24,8 +30,8 @@ export function PostsTable({ articles }: { articles: Article[] }) {
   const [pending, startTransition] = useTransition();
 
   const availableGroups = useMemo(
-    () => (category !== "all" ? getPillar(category)?.groups ?? [] : []),
-    [category],
+    () => (category !== "all" ? getPillar(taxonomy, category)?.groups ?? [] : []),
+    [category, taxonomy],
   );
 
   const rows = useMemo(() => {
@@ -136,10 +142,10 @@ export function PostsTable({ articles }: { articles: Article[] }) {
         {rows.map((a) => {
           const isDraft = a.status === "draft";
           const categoryLabel = CATEGORIES.find((c) => c.slug === a.category)?.label ?? a.category;
-          const groupLabel = a.group ? getGroup(a.category, a.group)?.group.label : undefined;
+          const groupLabel = a.group ? getGroup(taxonomy, a.category, a.group)?.group.label : undefined;
           const childLabel =
             a.group && a.childNode
-              ? getChildNode(a.category, a.group, a.childNode)?.child.label
+              ? getChildNode(taxonomy, a.category, a.group, a.childNode)?.child.label
               : undefined;
           return (
             <li key={a.slug} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:p-4">

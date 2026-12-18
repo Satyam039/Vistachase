@@ -16,14 +16,16 @@ import {
   requireAdmin,
 } from "@/lib/admin/auth";
 import { deleteUpload, saveUpload } from "@/lib/admin/media";
-import { ValidationError, parseArticle, parseSettings } from "@/lib/admin/validate";
+import { ValidationError, parseArticle, parseSettings, parseTaxonomy } from "@/lib/admin/validate";
 import {
   ContentError,
   deleteArticle,
   getAllArticles,
   getSettings,
+  getTaxonomy,
   saveArticle,
   saveSettings,
+  saveTaxonomy,
   setArticleStatus,
 } from "@/lib/content-store";
 import type { ArticleStatus } from "@/lib/types";
@@ -89,7 +91,7 @@ export async function logoutAction(): Promise<void> {
 export async function savePostAction(input: unknown, originalSlug?: string): Promise<ActionResult> {
   try {
     await requireAdmin();
-    const article = parseArticle(input);
+    const article = parseArticle(input, await getTaxonomy());
     await saveArticle(article, originalSlug);
     refreshSite();
     return { ok: true, slug: article.slug };
@@ -159,6 +161,20 @@ export async function saveSettingsAction(input: Record<string, unknown>): Promis
   try {
     await requireAdmin();
     await saveSettings(parseSettings(input));
+    refreshSite();
+    return { ok: true };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/* ---------- site menu ---------- */
+
+export async function saveMenuAction(input: unknown): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    const [current, articles] = await Promise.all([getTaxonomy(), getAllArticles()]);
+    await saveTaxonomy(parseTaxonomy(input, current, articles));
     refreshSite();
     return { ok: true };
   } catch (err) {

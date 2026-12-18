@@ -4,7 +4,7 @@ import { PostsTable } from "@/components/admin/PostsTable";
 import { primaryButton } from "@/components/admin/styles";
 import { requireAdminPage } from "@/lib/admin/auth";
 import { toCardArticle } from "@/lib/article-queries";
-import { getAllArticles } from "@/lib/content-store";
+import { getAllArticles, getTaxonomy } from "@/lib/content-store";
 
 export default async function AdminPostsPage() {
   await requireAdminPage();
@@ -24,7 +24,7 @@ export default async function AdminPostsPage() {
           New post
         </Link>
       </div>
-      <PostsTable articles={articles} />
+      <PostsTable articles={articles} taxonomy={await getTaxonomy()} />
     </div>
   );
 }
