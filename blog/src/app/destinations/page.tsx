@@ -6,7 +6,7 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { SearchBar } from "@/components/SearchBar";
 import { DESTINATIONS } from "@/data/destinations";
 import { getPillar } from "@/data/taxonomy";
-import { articlesByDestination } from "@/lib/article-queries";
+import { articlesByDestination, publicTaxonomy } from "@/lib/article-queries";
 import { getPublishedArticles, getTaxonomy } from "@/lib/content-store";
 
 export const metadata: Metadata = {
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default async function DestinationsPage() {
   const published = await getPublishedArticles();
-  const pillar = getPillar(await getTaxonomy(), "destinations");
+  const pillar = getPillar(publicTaxonomy(await getTaxonomy(), published), "destinations");
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Destinations" }]} />

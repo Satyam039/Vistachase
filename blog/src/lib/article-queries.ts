@@ -149,3 +149,30 @@ export function buildMenu(tree: TaxonomyPillar[], published: Article[]): MenuPil
     })
     .filter((pillar) => pillar.count > 0);
 }
+
+/**
+ * The tree as visitors see it: same rule as the menu (only groups and items with published
+ * posts, minus hidden ones). Admin screens use the full tree instead.
+ */
+export function publicTaxonomy(tree: TaxonomyPillar[], published: Article[]): TaxonomyPillar[] {
+  return tree.map((pillar) => {
+    const inPillar = published.filter((a) => a.category === pillar.slug);
+    return {
+      ...pillar,
+      groups: pillar.groups
+        .filter((group) => !group.hidden)
+        .map((group) => {
+          const inGroup = inPillar.filter((a) => a.group === group.slug);
+          return {
+            ...group,
+            count: inGroup.length,
+            children: group.children.filter(
+              (child) => !child.hidden && inGroup.some((a) => articleMatchesChild(a, child.slug)),
+            ),
+          };
+        })
+        .filter((group) => group.count > 0)
+        .map(({ count: _count, ...group }) => group),
+    };
+  });
+}

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ArticleGridSkeleton } from "@/components/ArticleGridSkeleton";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { GuideFilterClient } from "@/components/GuideFilterClient";
-import { toCardArticle } from "@/lib/article-queries";
+import { toCardArticle, publicTaxonomy } from "@/lib/article-queries";
 import { getPublishedArticles, getTaxonomy } from "@/lib/content-store";
 
 export const metadata: Metadata = {
@@ -34,7 +34,7 @@ export default async function SearchPage() {
 
       <div className="mt-8">
         <Suspense fallback={<ArticleGridSkeleton count={6} />}>
-          <GuideFilterClient articles={articles.map(toCardArticle)} taxonomy={await getTaxonomy()} />
+          <GuideFilterClient articles={articles.map(toCardArticle)} taxonomy={publicTaxonomy(await getTaxonomy(), articles)} />
         </Suspense>
       </div>
     </div>

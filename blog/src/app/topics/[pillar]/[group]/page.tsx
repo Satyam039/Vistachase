@@ -100,7 +100,9 @@ export default async function TopicGroupHubPage({
             All ({allGroupPosts.length})
           </Link>
 
-          {entry.group.children.map((node) => {
+          {entry.group.children
+            .filter((node) => !node.hidden && allGroupPosts.some((p) => articleMatchesChild(p, node.slug)))
+            .map((node) => {
             const count = allGroupPosts.filter((p) => articleMatchesChild(p, node.slug)).length;
             const active = activeChildNode?.slug === node.slug;
             return (

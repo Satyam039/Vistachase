@@ -5,7 +5,7 @@ import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { SearchBar } from "@/components/SearchBar";
 import { getPillar } from "@/data/taxonomy";
-import { articlesByCategory } from "@/lib/article-queries";
+import { articlesByCategory, publicTaxonomy } from "@/lib/article-queries";
 import { getPublishedArticles, getTaxonomy } from "@/lib/content-store";
 
 export const metadata: Metadata = {
@@ -16,8 +16,9 @@ export const metadata: Metadata = {
 };
 
 export default async function EventsPage() {
-  const articles = articlesByCategory(await getPublishedArticles(), "events");
-  const pillar = getPillar(await getTaxonomy(), "events");
+  const published = await getPublishedArticles();
+  const articles = articlesByCategory(published, "events");
+  const pillar = getPillar(publicTaxonomy(await getTaxonomy(), published), "events");
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
