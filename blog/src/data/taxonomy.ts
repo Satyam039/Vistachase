@@ -480,15 +480,21 @@ export const TAXONOMY_TREE: TaxonomyPillar[] = [
   },
 ];
 
-export function getPillar(slug: string): TaxonomyPillar | undefined {
-  return TAXONOMY_TREE.find((p) => p.slug === slug);
+/*
+ * Helpers take the tree as their first argument: the live tree is the one the admin edits in
+ * Admin -> Menu (src/lib/content-store.ts getTaxonomy()); TAXONOMY_TREE above is only its seed.
+ */
+
+export function getPillar(tree: TaxonomyPillar[], slug: string): TaxonomyPillar | undefined {
+  return tree.find((p) => p.slug === slug);
 }
 
 export function getGroup(
+  tree: TaxonomyPillar[],
   pillarSlug: string,
   groupSlug: string,
 ): { pillar: TaxonomyPillar; group: TaxonomyGroup } | undefined {
-  const pillar = getPillar(pillarSlug);
+  const pillar = getPillar(tree, pillarSlug);
   if (!pillar) return undefined;
   const group = pillar.groups.find((g) => g.slug === groupSlug);
   if (!group) return undefined;
@@ -496,11 +502,12 @@ export function getGroup(
 }
 
 export function getChildNode(
+  tree: TaxonomyPillar[],
   pillarSlug: string,
   groupSlug: string,
   childSlug: string,
 ): { pillar: TaxonomyPillar; group: TaxonomyGroup; child: TaxonomyChildNode } | undefined {
-  const found = getGroup(pillarSlug, groupSlug);
+  const found = getGroup(tree, pillarSlug, groupSlug);
   if (!found) return undefined;
   const node = found.group.children.find((c) => c.slug === childSlug);
   if (!node) return undefined;
@@ -508,15 +515,16 @@ export function getChildNode(
 }
 
 export function isValidTaxonomyPlacement(
+  tree: TaxonomyPillar[],
   pillarSlug: CategorySlug | string,
   groupSlug: string,
   childSlug: string,
 ): boolean {
-  return Boolean(getChildNode(pillarSlug, groupSlug, childSlug));
+  return Boolean(getChildNode(tree, pillarSlug, groupSlug, childSlug));
 }
 
-export function getAllGroupParams(): { pillar: CategorySlug; group: string }[] {
-  return TAXONOMY_TREE.flatMap((pillar) =>
+export function getAllGroupParams(tree: TaxonomyPillar[]): { pillar: CategorySlug; group: string }[] {
+  return tree.flatMap((pillar) =>
     pillar.groups.map((group) => ({ pillar: pillar.slug, group: group.slug })),
   );
 }

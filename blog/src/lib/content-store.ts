@@ -1,7 +1,8 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { SEED_ARTICLES } from "@/data/articles";
-import type { Article, SiteSettings } from "@/lib/types";
+import { TAXONOMY_TREE } from "@/data/taxonomy";
+import type { Article, SiteSettings, TaxonomyPillar } from "@/lib/types";
 
 /**
  * Server-only content store for the admin panel.
@@ -31,6 +32,8 @@ interface ContentFile {
   version: 1;
   articles: Article[];
   settings: SiteSettings;
+  /** The menu tree edited in Admin -> Menu. Missing until the first menu save. */
+  taxonomy?: TaxonomyPillar[];
 }
 
 export function dataDir(): string {
@@ -73,6 +76,7 @@ async function readContent(): Promise<ContentFile> {
     version: 1,
     articles: parsed.articles,
     settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+    ...(Array.isArray(parsed.taxonomy) ? { taxonomy: parsed.taxonomy } : {}),
   };
   cache = { mtimeMs: stat.mtimeMs, content };
   return content;
@@ -131,6 +135,19 @@ export async function getSettings(): Promise<SiteSettings> {
   return (await readContent()).settings;
 }
 
+/**
+ * The live menu tree (pillar -> group -> child). The six pillars are fixed because each has
+ * its own page; groups and children are whatever the admin last saved in Admin -> Menu.
+ */
+export async function getTaxonomy(): Promise<TaxonomyPillar[]> {
+  const stored = (await readContent()).taxonomy;
+  if (!stored) return TAXONOMY_TREE;
+  return TAXONOMY_TREE.map((seed) => {
+    const saved = stored.find((p) => p.slug === seed.slug);
+    return saved ? { ...seed, label: saved.label || seed.label, groups: saved.groups ?? [] } : seed;
+  });
+}
+
 /* ---------- writes (admin only; callers must check the session) ---------- */
 
 export class ContentError extends Error {}
@@ -163,6 +180,12 @@ export async function setArticleStatus(slug: string, status: Article["status"]):
     const article = content.articles.find((a) => a.slug === slug);
     if (!article) throw new ContentError("That post no longer exists.");
     article.status = status;
+  });
+}
+
+export async function saveTaxonomy(tree: TaxonomyPillar[]): Promise<void> {
+  await updateContent((content) => {
+    content.taxonomy = tree;
   });
 }
 

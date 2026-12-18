@@ -6,12 +6,12 @@ import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { getAllGroupParams, getGroup } from "@/data/taxonomy";
 import { articleMatchesChild, filterArticles, toCardArticle } from "@/lib/article-queries";
-import { getPublishedArticles } from "@/lib/content-store";
+import { getPublishedArticles, getTaxonomy } from "@/lib/content-store";
 
 export const dynamic = "force-dynamic";
 
-export function generateStaticParams() {
-  return getAllGroupParams();
+export async function generateStaticParams() {
+  return getAllGroupParams(await getTaxonomy());
 }
 
 export async function generateMetadata({
@@ -20,7 +20,7 @@ export async function generateMetadata({
   params: Promise<{ pillar: string; group: string }>;
 }): Promise<Metadata> {
   const { pillar, group } = await params;
-  const entry = getGroup(pillar, group);
+  const entry = getGroup(await getTaxonomy(), pillar, group);
   if (!entry) return {};
   return {
     title: `${entry.group.label} — ${entry.pillar.label}`,
@@ -38,7 +38,7 @@ export default async function TopicGroupHubPage({
 }) {
   const { pillar, group } = await params;
   const { child: selectedChildParam } = await searchParams;
-  const entry = getGroup(pillar, group);
+  const entry = getGroup(await getTaxonomy(), pillar, group);
   if (!entry) notFound();
 
   const published = await getPublishedArticles();

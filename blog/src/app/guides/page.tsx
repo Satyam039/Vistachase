@@ -6,7 +6,7 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { GuideFilterClient } from "@/components/GuideFilterClient";
 import { getPillar } from "@/data/taxonomy";
 import { toCardArticle } from "@/lib/article-queries";
-import { getPublishedArticles } from "@/lib/content-store";
+import { getPublishedArticles, getTaxonomy } from "@/lib/content-store";
 
 export const metadata: Metadata = {
   title: "Guides & Travel Blog",
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 export default async function GuidesIndexPage() {
   const articles = await getPublishedArticles();
-  const pillar = getPillar("guides");
+  const pillar = getPillar(await getTaxonomy(), "guides");
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Guides" }]} />
@@ -51,7 +51,7 @@ export default async function GuidesIndexPage() {
 
       <div className="mt-8">
         <Suspense fallback={<ArticleGridSkeleton count={6} />}>
-          <GuideFilterClient articles={articles.map(toCardArticle)} />
+          <GuideFilterClient articles={articles.map(toCardArticle)} taxonomy={await getTaxonomy()} />
         </Suspense>
       </div>
     </div>

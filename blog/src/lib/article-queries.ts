@@ -1,4 +1,11 @@
-import type { Article, CategorySlug, DestinationSlug, Season } from "@/lib/types";
+import type {
+  Article,
+  CategorySlug,
+  DestinationSlug,
+  MenuPillar,
+  Season,
+  TaxonomyPillar,
+} from "@/lib/types";
 
 /** Pure helpers over a list of posts. Safe to use in client components. */
 
@@ -99,4 +106,46 @@ export function relatedArticles(articles: Article[], article: Article, limit = 3
 /** Drops the long body so lists sent to the browser stay small. */
 export function toCardArticle(article: Article): Article {
   return { ...article, sections: [], sources: [] };
+}
+
+/**
+ * The site menu: only pillars, groups and children that have at least one published post,
+ * in the admin's order, minus anything the admin marked hidden. Pass published posts only.
+ */
+export function buildMenu(tree: TaxonomyPillar[], published: Article[]): MenuPillar[] {
+  return tree
+    .map((pillar) => {
+      const inPillar = published.filter((a) => a.category === pillar.slug);
+      const groups = pillar.groups
+        .filter((group) => !group.hidden)
+        .map((group) => {
+          const inGroup = inPillar.filter((a) => a.group === group.slug);
+          const groupHref = `/topics/${pillar.slug}/${group.slug}`;
+          const children = group.children
+            .filter((child) => !child.hidden)
+            .map((child) => ({
+              slug: child.slug,
+              label: child.label,
+              href: `${groupHref}?child=${encodeURIComponent(child.slug)}`,
+              count: inGroup.filter((a) => articleMatchesChild(a, child.slug)).length,
+            }))
+            .filter((child) => child.count > 0);
+          return {
+            slug: group.slug,
+            label: group.label,
+            href: groupHref,
+            count: inGroup.length,
+            children,
+          };
+        })
+        .filter((group) => group.count > 0);
+      return {
+        slug: pillar.slug,
+        label: pillar.label,
+        href: pillar.href,
+        count: inPillar.length,
+        groups,
+      };
+    })
+    .filter((pillar) => pillar.count > 0);
 }

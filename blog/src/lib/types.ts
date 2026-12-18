@@ -19,6 +19,8 @@ export type Season = "all-season" | "summer" | "winter" | "fall";
 export interface TaxonomyChildNode {
   slug: string;
   label: string;
+  /** Set in Admin -> Menu: keeps it out of the site menu even when it has posts. */
+  hidden?: boolean;
 }
 
 export interface TaxonomyGroup {
@@ -26,6 +28,8 @@ export interface TaxonomyGroup {
   label: string;
   description: string;
   children: TaxonomyChildNode[];
+  /** Set in Admin -> Menu: keeps it out of the site menu even when it has posts. */
+  hidden?: boolean;
 }
 
 export interface TaxonomyPillar {
@@ -135,4 +139,20 @@ export interface OfferCardData {
   href: string;
   image: string;
   imageAlt: string;
+}
+
+/** The site menu as visitors see it: only entries that have published posts. */
+export interface MenuChild {
+  slug: string;
+  label: string;
+  href: string;
+  count: number;
+}
+
+export interface MenuGroup extends MenuChild {
+  children: MenuChild[];
+}
+
+export interface MenuPillar extends MenuChild {
+  groups: MenuGroup[];
 }

@@ -7,7 +7,7 @@ import { getCategoryMeta } from "@/data/categories";
 import { OFFERS } from "@/data/offers";
 import { getPillar } from "@/data/taxonomy";
 import { articlesByCategory } from "@/lib/article-queries";
-import { getPublishedArticles } from "@/lib/content-store";
+import { getPublishedArticles, getTaxonomy } from "@/lib/content-store";
 import type { CategorySlug } from "@/lib/types";
 
 export async function CategoryHubView({
@@ -18,7 +18,7 @@ export async function CategoryHubView({
   extraNotice?: { title: string; body: string };
 }) {
   const meta = getCategoryMeta(category);
-  const pillar = getPillar(category);
+  const pillar = getPillar(await getTaxonomy(), category);
   const articles = articlesByCategory(await getPublishedArticles(), category);
   const relatedOffers = OFFERS.filter((offer) => offer.category === category).slice(0, 2);
 

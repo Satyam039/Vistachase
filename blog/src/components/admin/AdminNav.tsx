@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ExternalLink, FileText, Image as ImageIcon, LogOut, Plus, Settings } from "lucide-react";
+import { ExternalLink, FileText, Image as ImageIcon, ListTree, LogOut, Plus, Settings } from "lucide-react";
 import { logoutAction } from "@/app/admin/actions";
 
 const LINKS = [
   { href: "/admin", label: "Posts", icon: FileText, match: (p: string) => p === "/admin" || (p.startsWith("/admin/posts/") && !p.endsWith("/new")) },
   { href: "/admin/posts/new", label: "New post", icon: Plus, match: (p: string) => p === "/admin/posts/new" },
+  { href: "/admin/menu", label: "Menu", icon: ListTree, match: (p: string) => p.startsWith("/admin/menu") },
   { href: "/admin/media", label: "Pictures", icon: ImageIcon, match: (p: string) => p.startsWith("/admin/media") },
   { href: "/admin/settings", label: "Settings", icon: Settings, match: (p: string) => p.startsWith("/admin/settings") },
 ];

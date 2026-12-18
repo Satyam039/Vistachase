@@ -5,7 +5,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { HideOnAdmin } from "@/components/HideOnAdmin";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import { getSettings } from "@/lib/content-store";
+import { buildMenu } from "@/lib/article-queries";
+import { getPublishedArticles, getSettings, getTaxonomy } from "@/lib/content-store";
 import "./globals.css";
 
 const instrumentSerif = Instrument_Serif({
@@ -51,7 +52,12 @@ const THEME_INIT_SCRIPT = `
 `;
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const settings = await getSettings();
+  const [settings, taxonomy, published] = await Promise.all([
+    getSettings(),
+    getTaxonomy(),
+    getPublishedArticles(),
+  ]);
+  const menu = buildMenu(taxonomy, published);
   return (
     <html
       lang="en"
@@ -66,7 +72,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           Skip to main content
         </a>
         <ThemeProvider>
-          <SiteHeader siteName={settings.siteName} tagline={settings.tagline} />
+          <SiteHeader siteName={settings.siteName} tagline={settings.tagline} menu={menu} />
           <main id="main-content" className="flex-1">
             {children}
           </main>

@@ -5,15 +5,23 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Menu, Moon, Search, Sun, X } from "lucide-react";
-import { TAXONOMY_TREE } from "@/data/taxonomy";
 import { useTheme } from "@/components/ThemeProvider";
-import type { CategorySlug } from "@/lib/types";
+import type { MenuPillar } from "@/lib/types";
 
-export function SiteHeader({ siteName, tagline }: { siteName: string; tagline: string }) {
+export function SiteHeader({
+  siteName,
+  tagline,
+  menu,
+}: {
+  siteName: string;
+  tagline: string;
+  menu: MenuPillar[];
+}) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [expandedPillar, setExpandedPillar] = useState<CategorySlug | null>("destinations");
+  const [expandedPillar, setExpandedPillar] = useState<string | null>(menu[0]?.slug ?? null);
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -121,9 +129,9 @@ export function SiteHeader({ siteName, tagline }: { siteName: string; tagline: s
                 </button>
               </div>
 
-              {/* Grouped navigation till Level 1 */}
+              {/* Menu: only sections that have published posts (Admin -> Menu edits the tree). */}
               <nav aria-label="Primary" className="mt-6 flex flex-col gap-2">
-                {TAXONOMY_TREE.map((pillar) => {
+                {menu.map((pillar) => {
                   const active =
                     pathname === pillar.href ||
                     pathname.startsWith(`${pillar.href}/`) ||
@@ -147,40 +155,75 @@ export function SiteHeader({ siteName, tagline }: { siteName: string; tagline: s
                         >
                           {pillar.label}
                         </Link>
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          aria-label={`Toggle ${pillar.label} groups`}
-                          onClick={() => setExpandedPillar(isExpanded ? null : pillar.slug)}
-                          className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center border-l border-border ${
-                            active ? "bg-evergreen text-evergreen-ink" : "text-ink-muted hover:bg-surface-muted"
-                          }`}
-                        >
-                          <ChevronDown
-                            className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                            aria-hidden="true"
-                          />
-                        </button>
+                        {pillar.groups.length > 0 && (
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            aria-label={`Show ${pillar.label} topics`}
+                            onClick={() => setExpandedPillar(isExpanded ? null : pillar.slug)}
+                            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center border-l border-border ${
+                              active
+                                ? "bg-evergreen text-evergreen-ink"
+                                : "text-ink-muted hover:bg-surface-muted"
+                            }`}
+                          >
+                            <ChevronDown
+                              className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        )}
                       </div>
 
-                      {isExpanded && (
+                      {isExpanded && pillar.groups.length > 0 && (
                         <ul className="border-t border-border bg-canvas/70 px-2 py-2">
                           {pillar.groups.map((group) => {
-                            const groupHref = `/topics/${pillar.slug}/${group.slug}`;
-                            const groupActive = pathname === groupHref;
+                            const groupKey = `${pillar.slug}/${group.slug}`;
+                            const groupActive = pathname === group.href;
+                            const groupOpen = expandedGroup === groupKey;
                             return (
                               <li key={group.slug}>
-                                <Link
-                                  href={groupHref}
-                                  aria-current={groupActive ? "page" : undefined}
-                                  className={`flex min-h-[38px] items-center justify-between rounded-md px-2.5 text-sm transition-colors ${
-                                    groupActive
-                                      ? "bg-surface-muted font-medium text-terracotta"
-                                      : "text-ink hover:bg-surface-muted"
-                                  }`}
-                                >
-                                  <span>{group.label}</span>
-                                </Link>
+                                <div className="flex items-center">
+                                  <Link
+                                    href={group.href}
+                                    aria-current={groupActive ? "page" : undefined}
+                                    className={`flex min-h-[40px] flex-1 items-center rounded-md px-2.5 text-sm transition-colors ${
+                                      groupActive
+                                        ? "bg-surface-muted font-medium text-terracotta"
+                                        : "text-ink hover:bg-surface-muted"
+                                    }`}
+                                  >
+                                    {group.label}
+                                  </Link>
+                                  {group.children.length > 0 && (
+                                    <button
+                                      type="button"
+                                      aria-expanded={groupOpen}
+                                      aria-label={`Show ${group.label} pages`}
+                                      onClick={() => setExpandedGroup(groupOpen ? null : groupKey)}
+                                      className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted"
+                                    >
+                                      <ChevronDown
+                                        className={`h-4 w-4 transition-transform ${groupOpen ? "rotate-180" : ""}`}
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+                                {groupOpen && group.children.length > 0 && (
+                                  <ul className="mb-1 ml-3 border-l border-border pl-2">
+                                    {group.children.map((child) => (
+                                      <li key={child.slug}>
+                                        <Link
+                                          href={child.href}
+                                          className="flex min-h-[36px] items-center rounded-md px-2.5 text-sm text-ink-muted hover:bg-surface-muted hover:text-ink"
+                                        >
+                                          {child.label}
+                                        </Link>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
                               </li>
                             );
                           })}
