@@ -28,8 +28,10 @@ export default async function AdminMenuPage() {
     <div>
       <h1 className="font-editorial text-4xl text-ink">Menu</h1>
       <p className="mt-1 max-w-3xl text-sm text-ink-muted">
-        This is the site menu. A group or item shows on the website only when it has at least one
-        published post, so the menu grows as you publish. Rename, add, reorder or hide anything
+        The site menu has two levels: section and group (for example Destinations → National
+        Parks). Every group shows in the menu unless you hide it. The items under a group (for
+        example Banff National Park) are not in the menu; they show as buttons on the group&apos;s
+        page once they have at least one published post. Rename, add, reorder or hide anything
         here. To put a post under an item, choose its Section, Parent Group and Child Node in the post editor.
       </p>
       <MenuEditor taxonomy={taxonomy} counts={counts} />

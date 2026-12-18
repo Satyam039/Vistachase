@@ -109,50 +109,34 @@ export function toCardArticle(article: Article): Article {
 }
 
 /**
- * The site menu: only pillars, groups and children that have at least one published post,
- * in the admin's order, minus anything the admin marked hidden. Pass published posts only.
+ * The site menu: two levels, section -> group, exactly as in the owner's map (every group the
+ * admin has not hidden). Items under a group (e.g. single parks) are not in the menu; they
+ * show as chips on the group's page once they have published posts.
  */
 export function buildMenu(tree: TaxonomyPillar[], published: Article[]): MenuPillar[] {
-  return tree
-    .map((pillar) => {
-      const inPillar = published.filter((a) => a.category === pillar.slug);
-      const groups = pillar.groups
+  return tree.map((pillar) => {
+    const inPillar = published.filter((a) => a.category === pillar.slug);
+    return {
+      slug: pillar.slug,
+      label: pillar.label,
+      href: pillar.href,
+      count: inPillar.length,
+      groups: pillar.groups
         .filter((group) => !group.hidden)
-        .map((group) => {
-          const inGroup = inPillar.filter((a) => a.group === group.slug);
-          const groupHref = `/topics/${pillar.slug}/${group.slug}`;
-          const children = group.children
-            .filter((child) => !child.hidden)
-            .map((child) => ({
-              slug: child.slug,
-              label: child.label,
-              href: `${groupHref}?child=${encodeURIComponent(child.slug)}`,
-              count: inGroup.filter((a) => articleMatchesChild(a, child.slug)).length,
-            }))
-            .filter((child) => child.count > 0);
-          return {
-            slug: group.slug,
-            label: group.label,
-            href: groupHref,
-            count: inGroup.length,
-            children,
-          };
-        })
-        .filter((group) => group.count > 0);
-      return {
-        slug: pillar.slug,
-        label: pillar.label,
-        href: pillar.href,
-        count: inPillar.length,
-        groups,
-      };
-    })
-    .filter((pillar) => pillar.count > 0);
+        .map((group) => ({
+          slug: group.slug,
+          label: group.label,
+          href: `/topics/${pillar.slug}/${group.slug}`,
+          count: inPillar.filter((a) => a.group === group.slug).length,
+          children: [],
+        })),
+    };
+  });
 }
 
 /**
- * The tree as visitors see it: same rule as the menu (only groups and items with published
- * posts, minus hidden ones). Admin screens use the full tree instead.
+ * The tree as visitors see it: every group the admin has not hidden (same as the menu), but
+ * under each group only the items that have published posts. Admin screens use the full tree.
  */
 export function publicTaxonomy(tree: TaxonomyPillar[], published: Article[]): TaxonomyPillar[] {
   return tree.map((pillar) => {
@@ -165,14 +149,11 @@ export function publicTaxonomy(tree: TaxonomyPillar[], published: Article[]): Ta
           const inGroup = inPillar.filter((a) => a.group === group.slug);
           return {
             ...group,
-            count: inGroup.length,
             children: group.children.filter(
               (child) => !child.hidden && inGroup.some((a) => articleMatchesChild(a, child.slug)),
             ),
           };
-        })
-        .filter((group) => group.count > 0)
-        .map(({ count: _count, ...group }) => group),
+        }),
     };
   });
 }
