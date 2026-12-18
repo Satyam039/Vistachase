@@ -21,7 +21,6 @@ export function SiteHeader({
   const { theme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const [expandedPillar, setExpandedPillar] = useState<string | null>(menu[0]?.slug ?? null);
-  const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -178,52 +177,20 @@ export function SiteHeader({
                       {isExpanded && pillar.groups.length > 0 && (
                         <ul className="border-t border-border bg-canvas/70 px-2 py-2">
                           {pillar.groups.map((group) => {
-                            const groupKey = `${pillar.slug}/${group.slug}`;
                             const groupActive = pathname === group.href;
-                            const groupOpen = expandedGroup === groupKey;
                             return (
                               <li key={group.slug}>
-                                <div className="flex items-center">
-                                  <Link
-                                    href={group.href}
-                                    aria-current={groupActive ? "page" : undefined}
-                                    className={`flex min-h-[40px] flex-1 items-center rounded-md px-2.5 text-sm transition-colors ${
-                                      groupActive
-                                        ? "bg-surface-muted font-medium text-terracotta"
-                                        : "text-ink hover:bg-surface-muted"
-                                    }`}
-                                  >
-                                    {group.label}
-                                  </Link>
-                                  {group.children.length > 0 && (
-                                    <button
-                                      type="button"
-                                      aria-expanded={groupOpen}
-                                      aria-label={`Show ${group.label} pages`}
-                                      onClick={() => setExpandedGroup(groupOpen ? null : groupKey)}
-                                      className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted"
-                                    >
-                                      <ChevronDown
-                                        className={`h-4 w-4 transition-transform ${groupOpen ? "rotate-180" : ""}`}
-                                        aria-hidden="true"
-                                      />
-                                    </button>
-                                  )}
-                                </div>
-                                {groupOpen && group.children.length > 0 && (
-                                  <ul className="mb-1 ml-3 border-l border-border pl-2">
-                                    {group.children.map((child) => (
-                                      <li key={child.slug}>
-                                        <Link
-                                          href={child.href}
-                                          className="flex min-h-[36px] items-center rounded-md px-2.5 text-sm text-ink-muted hover:bg-surface-muted hover:text-ink"
-                                        >
-                                          {child.label}
-                                        </Link>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                )}
+                                <Link
+                                  href={group.href}
+                                  aria-current={groupActive ? "page" : undefined}
+                                  className={`flex min-h-[40px] items-center rounded-md px-2.5 text-sm transition-colors ${
+                                    groupActive
+                                      ? "bg-surface-muted font-medium text-terracotta"
+                                      : "text-ink hover:bg-surface-muted"
+                                  }`}
+                                >
+                                  {group.label}
+                                </Link>
                               </li>
                             );
                           })}

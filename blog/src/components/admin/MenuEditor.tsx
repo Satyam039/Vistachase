@@ -52,16 +52,25 @@ function move<T>(list: T[], index: number, by: number): T[] {
   return next;
 }
 
-function Status({ count, hidden }: { count?: { published: number; total: number }; hidden: boolean }) {
+function Status({
+  count,
+  hidden,
+  kind,
+}: {
+  count?: { published: number; total: number };
+  hidden: boolean;
+  kind: "group" | "item";
+}) {
   const published = count?.published ?? 0;
   const drafts = (count?.total ?? 0) - published;
-  let text = "Not in menu yet (no published posts)";
-  let tone = "bg-surface-muted text-ink-muted";
+  const posts = `${published} post${published === 1 ? "" : "s"}`;
+  let text = kind === "group" ? `In menu · ${posts}` : "Not on site yet (no published posts)";
+  let tone = kind === "group" ? "bg-emerald-100 text-emerald-900" : "bg-surface-muted text-ink-muted";
   if (hidden) {
     text = "Hidden by you";
     tone = "bg-amber-100 text-amber-900";
-  } else if (published > 0) {
-    text = `In menu · ${published} post${published === 1 ? "" : "s"}`;
+  } else if (kind === "item" && published > 0) {
+    text = `On group page · ${posts}`;
     tone = "bg-emerald-100 text-emerald-900";
   }
   return (
@@ -165,8 +174,7 @@ export function MenuEditor({ taxonomy, counts }: { taxonomy: TaxonomyPillar[]; c
               </label>
               <span className="text-xs text-ink-muted">
                 {pillar.groups.length} groups ·{" "}
-                {pillar.groups.filter((g) => !g.hidden && (counts[`${pillar.slug}/${g.slug}`]?.published ?? 0) > 0).length}{" "}
-                in menu
+                {pillar.groups.filter((g) => !g.hidden).length} in menu
               </span>
             </div>
 
@@ -197,7 +205,7 @@ export function MenuEditor({ taxonomy, counts }: { taxonomy: TaxonomyPillar[]; c
                           className={`${inputClass} mt-0 min-w-[180px] flex-1`}
                           maxLength={80}
                         />
-                        <Status count={groupCount} hidden={group.hidden} />
+                        <Status count={groupCount} hidden={group.hidden} kind="group" />
                         <div className="flex">
                           <button type="button" aria-label="Move group up" disabled={gi === 0} className={iconButton}
                             onClick={() => updatePillar(pillar.slug, (p) => ({ ...p, groups: move(p.groups, gi, -1) }))}>
@@ -250,7 +258,7 @@ export function MenuEditor({ taxonomy, counts }: { taxonomy: TaxonomyPillar[]; c
                                     className={`${inputClass} mt-0 min-w-[160px] flex-1 py-1.5`}
                                     maxLength={80}
                                   />
-                                  <Status count={childCount} hidden={child.hidden} />
+                                  <Status count={childCount} hidden={child.hidden} kind="item" />
                                   <div className="flex">
                                     <button type="button" aria-label="Move item up" disabled={ci === 0} className={iconButton}
                                       onClick={() => updateGroup(pillar.slug, group.key, (g) => ({ ...g, children: move(g.children, ci, -1) }))}>
@@ -260,7 +268,7 @@ export function MenuEditor({ taxonomy, counts }: { taxonomy: TaxonomyPillar[]; c
                                       onClick={() => updateGroup(pillar.slug, group.key, (g) => ({ ...g, children: move(g.children, ci, 1) }))}>
                                       <ArrowDown className="h-4 w-4" aria-hidden="true" />
                                     </button>
-                                    <button type="button" aria-label={child.hidden ? "Show item in menu" : "Hide item from menu"}
+                                    <button type="button" aria-label={child.hidden ? "Show item on site" : "Hide item from site"}
                                       title={child.hidden ? "Show in menu" : "Hide from menu"} className={iconButton}
                                       onClick={() => setChild((c) => ({ ...c, hidden: !c.hidden }))}>
                                       {child.hidden ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
