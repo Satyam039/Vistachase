@@ -16,6 +16,27 @@ export type DestinationSlug =
 
 export type Season = "all-season" | "summer" | "winter" | "fall";
 
+export interface TaxonomyChildNode {
+  slug: string;
+  label: string;
+}
+
+export interface TaxonomyGroup {
+  slug: string;
+  label: string;
+  description: string;
+  children: TaxonomyChildNode[];
+}
+
+export interface TaxonomyPillar {
+  slug: CategorySlug;
+  label: string;
+  href: string;
+  headline: string;
+  description: string;
+  groups: TaxonomyGroup[];
+}
+
 export interface ArticleSection {
   id: string;
   heading: string;
@@ -40,6 +61,12 @@ export interface Article {
   kicker: string;
   excerpt: string;
   category: CategorySlug;
+  /** Level 1 Parent Group within the Pillar */
+  group?: string;
+  /** Level 2 Primary Child Node within the Parent Group */
+  childNode?: string;
+  /** Optional sibling Level 2 Child Nodes within the same Parent Group */
+  secondaryChildNodes?: string[];
   destination: DestinationSlug;
   season: Season;
   tags: string[];

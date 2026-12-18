@@ -4,6 +4,7 @@ import { ArrowRight, Calendar, ExternalLink } from "lucide-react";
 import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { SearchBar } from "@/components/SearchBar";
+import { getPillar } from "@/data/taxonomy";
 import { articlesByCategory } from "@/lib/article-queries";
 import { getPublishedArticles } from "@/lib/content-store";
 
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
 
 export default async function EventsPage() {
   const articles = articlesByCategory(await getPublishedArticles(), "events");
+  const pillar = getPillar("events");
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -37,6 +39,20 @@ export default async function EventsPage() {
       <div className="mt-6 max-w-2xl">
         <SearchBar id="search-events" />
       </div>
+
+      {pillar && (
+        <nav aria-label="Event groups" className="mt-5 flex flex-wrap gap-2">
+          {pillar.groups.map((group) => (
+            <Link
+              key={group.slug}
+              href={`/topics/events/${group.slug}`}
+              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-terracotta hover:text-terracotta"
+            >
+              {group.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {/* Calgary 2027 Featured Planning Callout */}
       <section

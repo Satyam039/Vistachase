@@ -5,6 +5,7 @@ import { OfferCard } from "@/components/OfferCard";
 import { SearchBar } from "@/components/SearchBar";
 import { getCategoryMeta } from "@/data/categories";
 import { OFFERS } from "@/data/offers";
+import { getPillar } from "@/data/taxonomy";
 import { articlesByCategory } from "@/lib/article-queries";
 import { getPublishedArticles } from "@/lib/content-store";
 import type { CategorySlug } from "@/lib/types";
@@ -17,8 +18,15 @@ export async function CategoryHubView({
   extraNotice?: { title: string; body: string };
 }) {
   const meta = getCategoryMeta(category);
+  const pillar = getPillar(category);
   const articles = articlesByCategory(await getPublishedArticles(), category);
   const relatedOffers = OFFERS.filter((offer) => offer.category === category).slice(0, 2);
+
+  const knownGroupSlugs = new Set(pillar?.groups.map((g) => g.slug) ?? []);
+  const populatedGroups = (pillar?.groups ?? []).filter((group) =>
+    articles.some((a) => a.group === group.slug),
+  );
+  const ungrouped = articles.filter((a) => !a.group || !knownGroupSlugs.has(a.group));
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -40,6 +48,20 @@ export async function CategoryHubView({
         <SearchBar id={`search-${category}`} />
       </div>
 
+      {pillar && (
+        <nav aria-label={`${meta.label} groups`} className="mt-5 flex flex-wrap gap-2">
+          {pillar.groups.map((group) => (
+            <Link
+              key={group.slug}
+              href={`/topics/${pillar.slug}/${group.slug}`}
+              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-terracotta hover:text-terracotta"
+            >
+              {group.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       {extraNotice && (
         <div className="mt-8 rounded-xl border border-border bg-surface p-5">
           <h2 className="font-editorial text-2xl text-ink">{extraNotice.title}</h2>
@@ -47,7 +69,7 @@ export async function CategoryHubView({
         </div>
       )}
 
-      <section aria-label={`${meta.label} editorial articles`} className="mt-10">
+      <section aria-label={`${meta.label} editorial articles`} className="mt-10 space-y-12">
         {articles.length === 0 ? (
           <div className="rounded-xl border border-border bg-surface p-8 text-center">
             <p className="text-base text-ink-muted">
@@ -61,11 +83,44 @@ export async function CategoryHubView({
             </Link>
           </div>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {articles.map((article, idx) => (
-              <ArticleCard key={article.slug} article={article} priority={idx < 3} />
-            ))}
-          </div>
+          <>
+            {populatedGroups.map((group) => {
+              const groupArticles = articles.filter((a) => a.group === group.slug);
+              return (
+                <div key={group.slug} className="space-y-5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
+                    <h2 className="font-editorial text-3xl text-ink">{group.label}</h2>
+                    <Link
+                      href={`/topics/${category}/${group.slug}`}
+                      className="text-sm font-medium text-terracotta hover:underline"
+                    >
+                      Explore {group.label} &rarr;
+                    </Link>
+                  </div>
+                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                    {groupArticles.map((article, idx) => (
+                      <ArticleCard key={article.slug} article={article} priority={idx < 3} />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            {ungrouped.length > 0 && (
+              <div className="space-y-5">
+                {populatedGroups.length > 0 && (
+                  <div className="border-b border-border pb-2">
+                    <h2 className="font-editorial text-3xl text-ink">More in {meta.label}</h2>
+                  </div>
+                )}
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {ungrouped.map((article, idx) => (
+                    <ArticleCard key={article.slug} article={article} priority={idx < 3} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </section>
 

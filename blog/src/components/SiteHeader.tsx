@@ -4,14 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Moon, Search, Sun, X } from "lucide-react";
-import { CATEGORIES } from "@/data/categories";
+import { ChevronDown, Menu, Moon, Search, Sun, X } from "lucide-react";
+import { TAXONOMY_TREE } from "@/data/taxonomy";
 import { useTheme } from "@/components/ThemeProvider";
+import type { CategorySlug } from "@/lib/types";
 
 export function SiteHeader({ siteName, tagline }: { siteName: string; tagline: string }) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expandedPillar, setExpandedPillar] = useState<CategorySlug | null>("destinations");
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -92,75 +94,124 @@ export function SiteHeader({ siteName, tagline }: { siteName: string; tagline: s
 
       {menuOpen &&
         createPortal(
-        <div
-          className="fixed inset-0 z-50 bg-black/50"
-          onClick={() => setMenuOpen(false)}
-        >
-          <div
-            id="site-navigation-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Site navigation"
-            className="mr-auto flex h-full w-full max-w-xs flex-col overflow-y-auto border-r border-border bg-canvas p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <span className="text-base font-semibold uppercase tracking-[0.08em] text-ink">
-                {siteName}
-              </span>
-              <button
-                ref={closeButtonRef}
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  triggerRef.current?.focus();
-                }}
-                aria-label="Close navigation menu"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-border bg-surface text-ink"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
+          <div className="fixed inset-0 z-50 bg-black/50" onClick={() => setMenuOpen(false)}>
+            <div
+              id="site-navigation-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Site navigation"
+              className="mr-auto flex h-full w-full max-w-xs flex-col overflow-y-auto border-r border-border bg-canvas p-6 shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-border pb-4">
+                <span className="text-base font-semibold uppercase tracking-[0.08em] text-ink">
+                  {siteName}
+                </span>
+                <button
+                  ref={closeButtonRef}
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    triggerRef.current?.focus();
+                  }}
+                  aria-label="Close navigation menu"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-border bg-surface text-ink"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Grouped navigation till Level 1 */}
+              <nav aria-label="Primary" className="mt-6 flex flex-col gap-2">
+                {TAXONOMY_TREE.map((pillar) => {
+                  const active =
+                    pathname === pillar.href ||
+                    pathname.startsWith(`${pillar.href}/`) ||
+                    pathname.startsWith(`/topics/${pillar.slug}/`);
+                  const isExpanded = expandedPillar === pillar.slug;
+
+                  return (
+                    <div
+                      key={pillar.slug}
+                      className="overflow-hidden rounded-lg border border-border bg-surface"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Link
+                          href={pillar.href}
+                          aria-current={active ? "page" : undefined}
+                          className={`flex min-h-[44px] flex-1 items-center px-3 text-base font-medium ${
+                            active
+                              ? "bg-evergreen text-evergreen-ink"
+                              : "text-ink hover:bg-surface-muted"
+                          }`}
+                        >
+                          {pillar.label}
+                        </Link>
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-label={`Toggle ${pillar.label} groups`}
+                          onClick={() => setExpandedPillar(isExpanded ? null : pillar.slug)}
+                          className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center border-l border-border ${
+                            active ? "bg-evergreen text-evergreen-ink" : "text-ink-muted hover:bg-surface-muted"
+                          }`}
+                        >
+                          <ChevronDown
+                            className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
+
+                      {isExpanded && (
+                        <ul className="border-t border-border bg-canvas/70 px-2 py-2">
+                          {pillar.groups.map((group) => {
+                            const groupHref = `/topics/${pillar.slug}/${group.slug}`;
+                            const groupActive = pathname === groupHref;
+                            return (
+                              <li key={group.slug}>
+                                <Link
+                                  href={groupHref}
+                                  aria-current={groupActive ? "page" : undefined}
+                                  className={`flex min-h-[38px] items-center justify-between rounded-md px-2.5 text-sm transition-colors ${
+                                    groupActive
+                                      ? "bg-surface-muted font-medium text-terracotta"
+                                      : "text-ink hover:bg-surface-muted"
+                                  }`}
+                                >
+                                  <span>{group.label}</span>
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+
+                <Link
+                  href="/search"
+                  className="mt-2 flex min-h-[44px] items-center gap-2 rounded-md border border-border bg-surface px-3 text-base font-medium text-ink"
+                >
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                  Search guides
+                </Link>
+                <Link
+                  href="/editorial-policy"
+                  className="mt-1 flex min-h-[44px] items-center rounded-md px-3 text-sm text-ink-muted hover:bg-surface-muted"
+                >
+                  Editorial Policy &amp; Disclosures
+                </Link>
+              </nav>
+
+              <p className="mt-auto border-t border-border pt-4 text-xs leading-relaxed text-ink-muted">
+                Independent Canadian Rockies travel publication. Not an official tourism authority.
+              </p>
             </div>
-
-            <nav aria-label="Primary" className="mt-6 flex flex-col gap-1">
-              {CATEGORIES.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.slug}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex min-h-[44px] items-center rounded-md px-3 text-base font-medium ${
-                      active
-                        ? "bg-evergreen text-evergreen-ink"
-                        : "text-ink hover:bg-surface-muted"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-              <Link
-                href="/search"
-                className="mt-2 flex min-h-[44px] items-center gap-2 rounded-md border border-border bg-surface px-3 text-base font-medium text-ink"
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
-                Search guides
-              </Link>
-              <Link
-                href="/editorial-policy"
-                className="mt-1 flex min-h-[44px] items-center rounded-md px-3 text-sm text-ink-muted hover:bg-surface-muted"
-              >
-                Editorial Policy &amp; Disclosures
-              </Link>
-            </nav>
-
-            <p className="mt-auto border-t border-border pt-4 text-xs leading-relaxed text-ink-muted">
-              Independent Canadian Rockies travel publication. Not an official tourism authority.
-            </p>
-          </div>
-        </div>
-        , document.body)}
+          </div>,
+          document.body,
+        )}
     </header>
   );
 }

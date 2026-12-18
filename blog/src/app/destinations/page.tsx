@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { SearchBar } from "@/components/SearchBar";
 import { DESTINATIONS } from "@/data/destinations";
+import { getPillar } from "@/data/taxonomy";
 import { articlesByDestination } from "@/lib/article-queries";
 import { getPublishedArticles } from "@/lib/content-store";
 
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
 
 export default async function DestinationsPage() {
   const published = await getPublishedArticles();
+  const pillar = getPillar("destinations");
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Destinations" }]} />
@@ -37,6 +39,20 @@ export default async function DestinationsPage() {
       <div className="mt-6 max-w-2xl">
         <SearchBar id="search-destinations" />
       </div>
+
+      {pillar && (
+        <nav aria-label="Destination groups" className="mt-5 flex flex-wrap gap-2">
+          {pillar.groups.map((group) => (
+            <Link
+              key={group.slug}
+              href={`/topics/destinations/${group.slug}`}
+              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-terracotta hover:text-terracotta"
+            >
+              {group.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <section aria-label="Destination hubs" className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {DESTINATIONS.map((dest, idx) => {

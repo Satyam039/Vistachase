@@ -1,6 +1,7 @@
 import { CATEGORIES } from "@/data/categories";
 import { DESTINATIONS } from "@/data/destinations";
 import { OFFERS } from "@/data/offers";
+import { getGroup, getPillar } from "@/data/taxonomy";
 import type {
   Article,
   ArticleSection,
@@ -158,12 +159,40 @@ export function parseArticle(input: unknown): Article {
     (id): id is string => typeof id === "string" && OFFERS.some((o) => o.id === id),
   );
 
+  const category = oneOf<CategorySlug>(raw.category, CATEGORIES.map((c) => c.slug), "Section");
+  const pillar = getPillar(category);
+  let groupSlug: string | undefined;
+  let childSlug: string | undefined;
+  let secondaryChildNodes: string[] = [];
+
+  if (pillar) {
+    const rawGroup = typeof raw.group === "string" ? raw.group.trim() : "";
+    const groupEntry = rawGroup ? getGroup(category, rawGroup) : undefined;
+    if (rawGroup && !groupEntry) {
+      throw new ValidationError("Parent Group does not belong to the chosen Section.");
+    }
+    const resolvedGroup = groupEntry?.group ?? pillar.groups[0];
+    groupSlug = resolvedGroup.slug;
+
+    const rawChild = typeof raw.childNode === "string" ? raw.childNode.trim() : "";
+    const validChildren = new Set(resolvedGroup.children.map((c) => c.slug));
+    if (rawChild && !validChildren.has(rawChild)) {
+      throw new ValidationError("Child Node does not belong to the chosen Parent Group.");
+    }
+    childSlug = rawChild || resolvedGroup.children[0].slug;
+    secondaryChildNodes = (Array.isArray(raw.secondaryChildNodes) ? raw.secondaryChildNodes : [])
+      .filter((c): c is string => typeof c === "string" && c !== childSlug && validChildren.has(c));
+  }
+
   const article: Article = {
     slug,
     title,
     kicker: text(raw.kicker, "Label above the title", { max: 60 }),
     excerpt: text(raw.excerpt, "Short summary", { max: 400 }),
-    category: oneOf<CategorySlug>(raw.category, CATEGORIES.map((c) => c.slug), "Section"),
+    category,
+    ...(groupSlug ? { group: groupSlug } : {}),
+    ...(childSlug ? { childNode: childSlug } : {}),
+    ...(secondaryChildNodes.length > 0 ? { secondaryChildNodes } : {}),
     destination: oneOf<DestinationSlug>(
       raw.destination,
       DESTINATIONS.map((d) => d.slug),
