@@ -8,12 +8,12 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { withSeo } from "@/lib/seo/server";
 import { PageSeoExtras } from "@/components/seo/PageSeoExtras";
-import { ArrowRight, BedDouble, Check, ChevronRight, Clock, Info, MapPin, Users } from "lucide-react";
+import { ArrowRight, BedDouble, Check, CheckCircle2, ChevronRight, Clock, Info, MapPin, Star, Users } from "lucide-react";
 import { getTours } from "@/lib/api/catalog";
 import { FALLBACK_TOURS } from "@/lib/api/fallback-data";
 import type { TourWithAvailability } from "@/lib/api/types";
 import { PackagePrice } from "@/components/tours/SharedToursLanding";
-import { fromPrice } from "@/lib/tours";
+import { fromPrice, reviewsLabel } from "@/lib/tours";
 import { PICKUP_TIMES, TWO_DAY_PACKAGE, packagePrice } from "@/lib/sharedTours";
 import { PackageTripJsonLd } from "@/components/seo/PackageTripJsonLd";
 import { cachePublicData } from "@/lib/api/cachePolicy";
@@ -46,10 +46,10 @@ export default async function TwoDayRockiesExplorerPage() {
   } catch (err) {
     tours = FALLBACK_TOURS.filter((t) => t.category === "SHARED");
   }
-  const [day1, day2] = TWO_DAY_PACKAGE.days.map((d) => {
-    const tour = tours.find((t) => t.slug === d.slug);
-    return tour ? fromPrice(tour) : 0;
-  });
+  const dayTours = TWO_DAY_PACKAGE.days.map((d) => tours.find((t) => t.slug === d.slug));
+  const [day1, day2] = dayTours.map((tour) => (tour ? fromPrice(tour) : 0));
+  // Rating row under the hero (owner, 2026-12-19), from Day 1's tour like the tour pages' row.
+  const ratedTour = dayTours.find((t) => t && t.rating > 0);
   const { price, separate } = packagePrice(day1, day2);
   const requestHref = `/contact-us?package=${TWO_DAY_PACKAGE.slug}`;
 
@@ -100,6 +100,29 @@ export default async function TwoDayRockiesExplorerPage() {
           <p className="mx-auto mt-4 max-w-2xl text-base font-light leading-relaxed text-slate-100 sm:text-lg">{TWO_DAY_PACKAGE.description}</p>
         </div>
       </section>
+
+      {/* Reviews and cancellation row, as on the tour pages (owner, 2026-12-19) */}
+      <div className="border-b border-obsidian-900/[0.06] bg-white">
+        <p className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-page py-4 text-base text-slate-700">
+          {ratedTour ? (
+            <>
+              <a href="/#reviews" className="inline-flex items-center gap-1.5 text-obsidian-900 hover:underline">
+                <Star className="h-4 w-4 fill-summit-500 text-summit-500" aria-hidden="true" />
+                {ratedTour.rating.toFixed(1)} rating
+              </a>
+              <span aria-hidden="true">·</span>
+              <span>{reviewsLabel(ratedTour)}</span>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : null}
+          <span>Small group</span>
+          <span aria-hidden="true">·</span>
+          <a href="#package-faq-heading" title="Cancel the whole package at least 24 hours before your first tour for a full refund" className="inline-flex items-center gap-1 text-emerald-800 hover:underline">
+            <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            Free 24 hour cancellation
+          </a>
+        </p>
+      </div>
 
       <div className="mx-auto grid max-w-7xl items-start gap-8 px-page py-14 sm:py-20 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-12">
         <div className="space-y-6">
@@ -181,6 +204,10 @@ export default async function TwoDayRockiesExplorerPage() {
               Need other dates? Ask us
             </Link>
             .
+          </p>
+          <p className="mt-4 flex gap-2 border-t border-white/10 pt-4 text-sm text-white/80">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+            Free cancellation up to 24 hours before your first tour
           </p>
         </aside>
       </div>

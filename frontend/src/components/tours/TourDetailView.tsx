@@ -86,12 +86,9 @@ const NO_STRIKETHROUGH_SLUGS = new Set([
   "icefields-jasper-private-tour",
 ]);
 
-/** Headline cancellation link text per tour (owner, 2026-12-19: shared Columbia Icefield Adventure
- *  reads "Free 24 hour Cancellation"); other tours keep "Free cancellation". */
-const CANCELLATION_LINK_LABEL: Record<string, string> = {
-  "shared-tours-icefields-jasper": "Free 24 hour Cancellation",
-  "columbia-icefield-adventure": "Free 24 hour Cancellation",
-};
+/** Headline cancellation link text (owner, 2026-12-19): shared tours read "Free 24 hour cancellation";
+ *  other tours keep "Free cancellation" (the hover title gives their rule). */
+const cancellationLinkLabel = (category?: string | null) => (category === "SHARED" ? "Free 24 hour cancellation" : "Free cancellation");
 
 /** Banff Elite (sister company) plans fully tailored multi-day itineraries; the button shows once its URL is set. */
 const BANFF_ELITE_URL = process.env.NEXT_PUBLIC_BANFF_ELITE_URL || "https://banffelite.com";
@@ -567,7 +564,7 @@ export function TourDetailView({
                   <span aria-hidden="true">·</span>
                   <a href="#cancellation" title={cancellationShort(tour.category)} className="inline-flex items-center gap-1 text-emerald-800 hover:underline">
                     <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                    {CANCELLATION_LINK_LABEL[tour.slug] ?? "Free cancellation"}
+                    {cancellationLinkLabel(tour.category)}
                   </a>
                 </>
               )}
