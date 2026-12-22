@@ -151,7 +151,7 @@ export default async function DestinationHubPage({
       {offers.length > 0 && (
         <section aria-labelledby="dest-offers" className="mt-12 space-y-4">
           <h2 id="dest-offers" className="font-editorial text-2xl text-ink">
-            Disclosed Partner &amp; Related-Company Options
+            Disclosed Affiliate Partner Options
           </h2>
           {offers.map((offer) => (
             <OfferCard key={offer.id} offer={offer} />

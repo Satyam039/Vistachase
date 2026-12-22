@@ -129,7 +129,7 @@ export async function CategoryHubView({
         <section aria-labelledby="hub-partner-options" className="mt-14 space-y-4">
           <div>
             <h2 id="hub-partner-options" className="font-editorial text-3xl text-ink">
-              Disclosed partner &amp; related-company options
+              Disclosed affiliate partner options
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
               Commercial links are clearly labeled and kept separate from editorial rankings.

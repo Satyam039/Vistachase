@@ -16,9 +16,8 @@ export function SiteFooter({ siteName, about }: { siteName: string; about: strin
             </p>
             <p className="mt-3 max-w-md rounded-md border border-border bg-canvas px-3 py-2 text-xs leading-relaxed text-ink-muted">
               <strong className="font-semibold text-ink">Publication notice:</strong> {siteName}
-              is not an official tourism authority, Parks Canada site, or government agency. Related
-              company links and affiliate links are explicitly labeled on every page where they
-              appear.
+              is not an official tourism authority, Parks Canada site, or government agency. Affiliate
+              links to third-party partners are explicitly labeled on every page where they appear.
             </p>
           </div>
 

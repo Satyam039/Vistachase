@@ -5,7 +5,7 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 export const metadata: Metadata = {
   title: "Editorial Policy & Commercial Disclosures",
   description:
-    "Tourism Banff independent publication charter, related-company ownership disclosure, affiliate policy, and photography verification standards.",
+    "Tourism Banff independent publication charter, affiliate link disclosure, and photography verification standards.",
   alternates: { canonical: "/editorial-policy" },
 };
 
@@ -41,7 +41,7 @@ export default function EditorialPolicyPage() {
 
         <section className="rounded-xl border border-border bg-surface p-6">
           <h2 className="font-editorial text-3xl text-ink">
-            2. Related-Company &amp; Affiliate Link Disclosure
+            2. Affiliate Link Disclosure
           </h2>
           <p className="mt-3 text-ink-muted">
             When an article or destination hub includes a commercial link, it is visually separated
@@ -49,20 +49,13 @@ export default function EditorialPolicyPage() {
           </p>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-ink-muted">
             <li>
-              <strong className="text-ink">Related Company:</strong> Links to{" "}
-              <strong className="text-ink">Vista Chase</strong> and{" "}
-              <strong className="text-ink">Banff Elite</strong> represent related tour and private
-              charter businesses. These relationships are disclosed directly on every card where they
-              appear.
-            </li>
-            <li>
               <strong className="text-ink">Affiliate Links:</strong> Links to third-party partners
               such as Pursuit or Viator carry <code className="text-ink">rel=&quot;sponsored&quot;</code>{" "}
               attributes and may earn a referral commission at no extra cost to the reader.
             </li>
             <li>
-              <strong className="text-ink">Editorial Separation:</strong> Commission rates or
-              related-company ownership never alter editorial advice, public transit guidance, or
+              <strong className="text-ink">Editorial Separation:</strong> Commission rates and
+              partner relationships never alter editorial advice, public transit guidance, or
               destination coverage.
             </li>
           </ul>
