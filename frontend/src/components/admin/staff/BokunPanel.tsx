@@ -11,6 +11,8 @@ interface Problem {
   id: string;
   operation: "CREATE" | "CANCEL";
   status: "FAILED" | "RETRYABLE_FAILURE";
+  /** Retry runs it now: stopped, or waiting for a price in Bókun. */
+  canRetry?: boolean;
   attempts: number;
   lastError: string | null;
   nextAttemptAt: string;
@@ -238,7 +240,7 @@ export function BokunPanel({ notify, role }: { notify: (m: string) => void; role
                 </td>
                 <td className="max-w-md px-6 py-4 text-sm text-slate-700">{p.lastError ?? "–"}</td>
                 <td className="px-6 py-4 text-right">
-                  {isManager && p.status === "FAILED" && (
+                  {isManager && (p.canRetry ?? p.status === "FAILED") && (
                     <button
                       type="button"
                       className={quietBtn}
