@@ -131,3 +131,11 @@ A booking stops and gets a flag (**Admin → Bookings → Flags**, note starting
 - a cancellation is refused by Bókun.
 
 Fix it in Bókun by hand and resolve the flag, or press **Retry** in the Bókun tab. The nightly booking check emails any confirmed booking that isn't in Bókun.
+
+When Bókun has no price for the booking (the rate Bókun uses for that start has no prices, or none for
+that many guests of a category, which Bókun answers with "Price not found"), the booking is not
+stopped. Before sending, the website reads the prices Bókun lists for the start (`pricesByRate`) and
+names the rate and guests to fix ("Bókun has no price for 2 Adult on rate "Icefield Adventure Tour"
+(2647047) of product 856008 on 2027-09-05"). The flag says "not added yet", and the booking tries again
+every hour until the trip, so it goes in by itself once the price is in Bókun (product → Pricing).
+**Retry** runs it straight away.

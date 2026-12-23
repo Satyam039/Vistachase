@@ -27,7 +27,16 @@ export interface BokunAvailability {
   soldOut?: boolean;
   unavailable?: boolean;
   defaultRateId?: number;
-  rates?: { id: number; pricedPerPerson?: boolean; maxPerBooking?: number | null }[];
+  rates?: { id: number; title?: string; pricedPerPerson?: boolean; maxPerBooking?: number | null }[];
+  /**
+   * The prices Bókun has for each rate on this start. A rate missing here (or a passenger category
+   * with no price for the party's size) makes Bókun refuse the booking: "Price not found".
+   */
+  pricesByRate?: {
+    activityRateId: number;
+    pricePerBooking?: unknown;
+    pricePerCategoryUnit?: { id: number; minParticipantsRequired?: number | null; maxParticipantsRequired?: number | null }[];
+  }[];
 }
 
 /** A Bókun passenger category (pricingCategories on GET /activity.json/{id}). */
@@ -72,6 +81,45 @@ export function invalidPhone(error: unknown) {
 
 /** Bókun has no room for this party on this departure (sold out, closed, or not offered). */
 export class BokunUnavailableError extends Error {}
+
+/**
+ * Bókun has no price for this booking: the rate has no prices in Bókun, or none for this many
+ * guests of a category ("Price not found"). Fixed in Bókun (product → Pricing), not here, so the
+ * booking keeps trying until it goes in.
+ */
+export class BokunPriceMissingError extends BokunUnavailableError {}
+
+/** Bókun's own "Price not found" refusal of a booking. */
+export function priceNotFound(error: unknown) {
+  return error instanceof BokunApiError && error.status < 500 && /price not found|could not find price/i.test(error.message);
+}
+
+const inTier = (n: number, unit: { minParticipantsRequired?: number | null; maxParticipantsRequired?: number | null }) =>
+  n >= (unit.minParticipantsRequired ?? 0) && n <= (unit.maxParticipantsRequired ?? Number.POSITIVE_INFINITY);
+
+/**
+ * What Bókun can't price for these passengers on this start and rate ("2 Adult"), or null when it
+ * can, or when Bókun's answer doesn't list prices (then Bókun decides). A category is priced when
+ * one of its price tiers covers the number of guests in it (or the whole party).
+ */
+export function missingPrice(
+  slot: Pick<BokunAvailability, "pricesByRate">,
+  rateId: number | undefined,
+  passengers: { pricingCategoryId: number }[],
+  categories: BokunCategory[],
+): string | null {
+  const priced = slot.pricesByRate;
+  if (rateId == null || !Array.isArray(priced) || priced.length === 0 || passengers.length === 0) return null;
+  const rate = priced.find((p) => Number(p.activityRateId) === Number(rateId));
+  if (rate?.pricePerBooking) return null;
+  const counts = new Map<number, number>();
+  for (const p of passengers) counts.set(Number(p.pricingCategoryId), (counts.get(Number(p.pricingCategoryId)) ?? 0) + 1);
+  const units = rate?.pricePerCategoryUnit ?? [];
+  const missing = [...counts].filter(([id, n]) => !units.some((u) => Number(u.id) === id && (inTier(n, u) || inTier(passengers.length, u))));
+  if (missing.length === 0) return null;
+  const name = (id: number) => categories.find((c) => Number(c.id) === id)?.title ?? `category ${id}`;
+  return missing.map(([id, n]) => `${n} ${name(id)}`).join(", ");
+}
 
 export interface BokunReservationInput {
   bookingReference: string;
@@ -516,7 +564,17 @@ export async function reserveInBokun(
   const rateId = input.rateId ?? seasonRateId(input.rateIds, input.date, slot) ?? slot.defaultRateId ?? slot.rates?.[0]?.id;
   const perPersonRate = slot.rates?.find((r) => Number(r.id) === Number(rateId))?.pricedPerPerson === true;
   const party = input.pricedPerVehicle && perPersonRate ? { ...input, adults: 1, children: 0, infants: 0 } : input;
-  const { passengers, infantsInNote } = buildPassengers(party, (detail?.pricingCategories ?? []).map((c) => ({ id: c.id, title: c.title })));
+  const categories = (detail?.pricingCategories ?? []).map((c) => ({ id: c.id, title: c.title }));
+  const { passengers, infantsInNote } = buildPassengers(party, categories);
+  // Bókun refuses a booking it can't price ("Price not found"): say which rate needs a price.
+  const unpriced = missingPrice(slot, rateId, passengers, categories);
+  if (unpriced) {
+    const rateName = slot.rates?.find((r) => Number(r.id) === Number(rateId))?.title?.trim();
+    throw new BokunPriceMissingError(
+      `Bókun has no price for ${unpriced} on rate ${rateName ? `"${rateName}" ` : ""}(${rateId}) of product ${input.productBokunId} on ${input.date}. ` +
+        `In Bókun, open product ${input.productBokunId} → Pricing and give that rate a price for these guests on this date.`,
+    );
+  }
   const bookingDate = slotDate(slot);
   const directBooking = {
     externalBookingReference: input.bookingReference,

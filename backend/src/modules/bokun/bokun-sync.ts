@@ -17,7 +17,7 @@ import type { BookingStatus, BookingSyncTask, Prisma } from "@prisma/client";
 import prisma from "@/lib/db/prisma";
 import { countryFromPhone, knownCountry } from "@/lib/utils/phone-country";
 import { BokunApiError } from "@/modules/bokun/bokun.client";
-import { abortInBokun, BokunUnavailableError, buildNoteUpdate, cancelInBokun, confirmInBokun, findInBokun, reserveInBokun } from "@/modules/bokun/bokun-booking";
+import { abortInBokun, BokunPriceMissingError, BokunUnavailableError, buildNoteUpdate, cancelInBokun, confirmInBokun, findInBokun, priceNotFound, reserveInBokun } from "@/modules/bokun/bokun-booking";
 import { bokunClient, bokunConnected, bokunIsTestAccount, type BokunApi } from "@/modules/bokun/config";
 import { formatDateOnly, formatTimeOfDay, todayInMountainTime, dateOnly } from "@/lib/utils/time";
 import { PRODUCT_MAP } from "@/modules/tours/product-map";
@@ -29,6 +29,10 @@ const PROVIDER = "BOKUN";
 const taskKey = (bookingId: string, operation: "CREATE" | "CANCEL") => `${PROVIDER}:${bookingId}:${operation}`;
 /** Minutes to wait before each retry; after the last one the task stops and staff are flagged. */
 const RETRY_MINUTES = [1, 5, 15, 60, 180, 360];
+/** The attempt number whose wait is an hour (RETRY_MINUTES). */
+const HOURLY_ATTEMPT = RETRY_MINUTES.indexOf(60) + 1;
+/** A create waiting for a price in Bókun (BokunPriceMissingError): staff Retry runs it now. */
+const PRICE_STAGE = "no-price";
 /** A task still IN_PROGRESS after this long died mid-run (process restart). */
 const STALE_MS = 10 * 60_000;
 /** Flags this module raises start with this, so it doesn't raise the same one twice. */
@@ -284,6 +288,20 @@ async function runCreate(client: BokunApi, task: BookingSyncTask, now: Date): Pr
     const message = (error as Error).message.slice(0, 500);
     await prisma.booking.update({ where: { id: booking.id }, data: { lastSyncAttemptAt: now } });
     let stop: string | null = null;
+    if (error instanceof BokunPriceMissingError || (submitting && !code && priceNotFound(error))) {
+      // Bókun can't price it: fixed in Bókun, not here. Nothing was created, so it keeps trying
+      // every hour until the trip and goes in by itself once the price is there.
+      await prisma.bookingSyncTask.update({ where: { id: task.id }, data: { payload: { stage: PRICE_STAGE } } });
+      const tripDay = formatDateOnly(booking.tourDeparture.date);
+      const fix = error instanceof BokunPriceMissingError ? message : `Bókun refused it: ${message} In Bókun, give this product's rate a price for these guests on this date.`;
+      if (tripDay < todayInMountainTime()) {
+        await failBooking(booking.id, `${fix} The trip date has passed. Add it in Bókun by hand if it's still needed.`);
+        return finish(task, "FAILED", message);
+      }
+      await prisma.booking.update({ where: { id: booking.id }, data: { externalSyncStatus: "FAILED" } });
+      await raiseFlag(booking.id, `${FLAG_PREFIX} not added yet. ${fix} Once the price is in Bókun the booking goes in by itself (tried every hour until the trip), or press Retry.`);
+      return retryLater({ ...task, attempts: Math.max(task.attempts, HOURLY_ATTEMPT) }, message, now);
+    }
     if (error instanceof StopError) stop = message;
     else if (error instanceof BokunUnavailableError) stop = `Bókun wouldn't take it: ${message} Add it in Bókun by hand (the guest is booked and paid on the website).`;
     else if (submitting) {
@@ -632,7 +650,10 @@ async function recoverStaleTasks(now: Date, scope: { bookingId?: string }) {
  * create that may already be in Bókun is the staff member's call (they checked Bókun first).
  */
 export async function retryBokunSync(bookingId: string) {
-  const tasks = await prisma.bookingSyncTask.findMany({ where: { bookingId, provider: PROVIDER, status: "FAILED" } });
+  const tasks = (await prisma.bookingSyncTask.findMany({ where: { bookingId, provider: PROVIDER, status: { in: ["FAILED", "RETRYABLE_FAILURE"] } } })).filter(
+    // A task still retrying by itself is only run now when it waits for a price in Bókun.
+    (t) => t.status === "FAILED" || (t.payload as { stage?: string } | null)?.stage === PRICE_STAGE,
+  );
   if (tasks.length === 0) return { status: 404, error: "Nothing waiting to retry for this booking." } as const;
   for (const task of tasks) {
     const stage = (task.payload as { stage?: string } | null)?.stage;

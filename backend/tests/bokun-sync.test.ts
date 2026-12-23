@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import prisma from "@/lib/db/prisma";
 import { BokunApiError } from "@/modules/bokun/bokun.client";
-import { answerErrors, answerQuestions, BOKUN_NOTE_MAX, buildNoteUpdate, buildPassengers, findSlot, repairAnswers, seasonRateId } from "@/modules/bokun/bokun-booking";
+import { answerErrors, answerQuestions, BOKUN_NOTE_MAX, buildNoteUpdate, buildPassengers, findSlot, missingPrice, repairAnswers, seasonRateId } from "@/modules/bokun/bokun-booking";
 import { setBokunClientForTests, type BokunApi } from "@/modules/bokun/config";
 import { processBokunSyncTasks, queueBokunNoteUpdate, queueUpcomingBookings, retryBokunSync, setBokunAutoRunForTests } from "@/modules/bokun/bokun-sync";
 import { syncBokunSeats } from "@/modules/bokun/availability-sync";
@@ -27,7 +27,8 @@ interface Slot {
   bookedParticipants?: number;
   soldOut?: boolean;
   defaultRateId: number;
-  rates: { id: number }[];
+  rates: { id: number; title?: string }[];
+  pricesByRate?: { activityRateId: number; pricePerCategoryUnit?: { id: number; minParticipantsRequired?: number; maxParticipantsRequired?: number }[] }[];
 }
 
 let lastCode = 0; // Bókun's confirmation codes are unique across tests too
@@ -565,6 +566,68 @@ describe("website bookings reach Bókun", () => {
     const queued = await queueUpcomingBookings();
     expect(queued.status).toBe(200);
     await run(booking.id);
+    expect((await reload(booking.id)).externalSyncStatus).toBe("SYNCED");
+  });
+});
+
+describe("Bókun has no price for the booking (VC-2026-55E4ED03, VC-2026-9CA041D6)", () => {
+  const categories = [{ id: 1188408, title: "Adult" }, { id: 1267302, title: "Child" }];
+  const adults = (n: number) => Array.from({ length: n }, () => ({ pricingCategoryId: 1188408 }));
+  const unit = (id: number, min: number, max: number) => ({ id, minParticipantsRequired: min, maxParticipantsRequired: max });
+
+  it("names what the rate has no price for, and says nothing when Bókun doesn't list prices", () => {
+    // Columbia Icefield 856008, summer start: "Icefield Adventure Tour" 2647047 has no prices; 2759595 has Adult 2-12.
+    const slot = { pricesByRate: [{ activityRateId: 2759595, pricePerCategoryUnit: [unit(1188408, 2, 12), unit(1267302, 1, 4)] }] };
+    expect(missingPrice(slot, 2647047, adults(2), categories)).toBe("2 Adult");
+    expect(missingPrice(slot, 2759595, adults(1), categories)).toBe("1 Adult");
+    expect(missingPrice(slot, 2759595, adults(2), categories)).toBeNull();
+    expect(missingPrice(slot, 2759595, [...adults(2), { pricingCategoryId: 1267302 }], categories)).toBeNull();
+    expect(missingPrice(slot, 2759595, [...adults(2), { pricingCategoryId: 999 }], categories)).toBe("1 category 999");
+    expect(missingPrice({}, 2647047, adults(2), categories)).toBeNull();
+    expect(missingPrice({ pricesByRate: [{ activityRateId: 7, pricePerBooking: { amount: 100 } } as never] }, 7, adults(3), categories)).toBeNull();
+  });
+
+  it("sends nothing, flags staff with the rate to fix, and goes in by itself once Bókun has the price", async () => {
+    const dep = await departure(sharedTourId, { time: "11:05" });
+    bokun.slot("796650", DAY, "11:05", 10);
+    const slot = bokun.slots["796650"][0];
+    slot.rates = [{ id: 5, title: "Icefield Adventure Tour" }];
+    slot.pricesByRate = [{ activityRateId: 6, pricePerCategoryUnit: [unit(767927, 1, 15)] }];
+    const booking = await book(dep);
+    const now = new Date();
+    await processBokunSyncTasks({ bookingId: booking.id, now });
+
+    expect(bokun.made("/checkout.json/submit")).toHaveLength(0);
+    const [task] = await tasksFor(booking.id);
+    expect(task.status).toBe("RETRYABLE_FAILURE");
+    expect(task.nextAttemptAt.getTime()).toBe(now.getTime() + 60 * 60_000);
+    const after = await reload(booking.id);
+    expect(after.status).toBe("CONFIRMED");
+    expect(after.externalSyncStatus).toBe("FAILED");
+    const flag = await prisma.bookingFlag.findFirstOrThrow({ where: { bookingId: booking.id, type: "OTHER", status: "OPEN" } });
+    expect(flag.note).toContain('no price for 2 Adults, 1 Child (1-13) on rate "Icefield Adventure Tour" (5) of product 796650');
+    expect(flag.note).toContain("goes in by itself");
+
+    // Staff add the price in Bókun; the next hourly try puts it in and clears the flag.
+    slot.pricesByRate.push({ activityRateId: 5, pricePerCategoryUnit: [unit(767927, 1, 15), unit(773211, 1, 15)] });
+    await processBokunSyncTasks({ bookingId: booking.id, now: new Date(now.getTime() + 61 * 60_000) });
+    expect((await reload(booking.id)).externalSyncStatus).toBe("SYNCED");
+    expect((await prisma.bookingFlag.findUniqueOrThrow({ where: { id: flag.id } })).status).toBe("RESOLVED");
+  });
+
+  it("treats Bókun's own 'Price not found' the same way, and staff Retry runs it straight away", async () => {
+    const dep = await departure(sharedTourId, { time: "11:15" });
+    bokun.slot("796650", DAY, "11:15", 10);
+    bokun.failSubmit = new BokunApiError(400, 'Bókun API Error: 400 Bad Request - {"message":"Price not found: Price not found for one of booking elements"}');
+    const booking = await book(dep);
+    await run(booking.id);
+    expect((await tasksFor(booking.id))[0].status).toBe("RETRYABLE_FAILURE");
+    const flag = await prisma.bookingFlag.findFirstOrThrow({ where: { bookingId: booking.id, type: "OTHER", status: "OPEN" } });
+    expect(flag.note).toMatch(/^Bókun: not added yet\. Bókun refused it: .*Price not found/);
+
+    bokun.failSubmit = null;
+    expect((await retryBokunSync(booking.id)).status).toBe(200);
+    expect(bokun.made("/checkout.json/submit")).toHaveLength(2);
     expect((await reload(booking.id)).externalSyncStatus).toBe("SYNCED");
   });
 });
