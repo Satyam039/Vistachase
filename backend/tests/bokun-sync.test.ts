@@ -7,7 +7,7 @@ import prisma from "@/lib/db/prisma";
 import { BokunApiError } from "@/modules/bokun/bokun.client";
 import { answerErrors, answerQuestions, BOKUN_NOTE_MAX, buildNoteUpdate, buildPassengers, findSlot, missingPrice, repairAnswers, seasonRateId } from "@/modules/bokun/bokun-booking";
 import { setBokunClientForTests, type BokunApi } from "@/modules/bokun/config";
-import { processBokunSyncTasks, queueBokunNoteUpdate, queueUpcomingBookings, retryBokunSync, setBokunAutoRunForTests } from "@/modules/bokun/bokun-sync";
+import { bokunSyncStatus, processBokunSyncTasks, queueBokunNoteUpdate, queueUpcomingBookings, retryBokunSync, setBokunAutoRunForTests } from "@/modules/bokun/bokun-sync";
 import { syncBokunSeats } from "@/modules/bokun/availability-sync";
 import { CALENDAR_DAYS, syncFarCalendarFromBokun } from "@/jobs/tasks";
 import { cancelBooking, createBooking } from "@/modules/bookings/booking.repository";
@@ -607,6 +607,8 @@ describe("Bókun has no price for the booking (VC-2026-55E4ED03, VC-2026-9CA041D
     const flag = await prisma.bookingFlag.findFirstOrThrow({ where: { bookingId: booking.id, type: "OTHER", status: "OPEN" } });
     expect(flag.note).toContain('no price for 2 Adults, 1 Child (1-13) on rate "Icefield Adventure Tour" (5) of product 796650');
     expect(flag.note).toContain("goes in by itself");
+    // Admin → Bookings → Bókun offers Retry on it while it waits.
+    expect((await bokunSyncStatus()).problems.find((p) => p.id === task.id)?.canRetry).toBe(true);
 
     // Staff add the price in Bókun; the next hourly try puts it in and clears the flag.
     slot.pricesByRate.push({ activityRateId: 5, pricePerCategoryUnit: [unit(767927, 1, 15), unit(773211, 1, 15)] });

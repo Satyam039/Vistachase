@@ -711,6 +711,8 @@ export async function bokunSyncStatus() {
       lastError: t.lastError,
       nextAttemptAt: t.nextAttemptAt,
       updatedAt: t.updatedAt,
+      // Staff can run it now: a stopped task, or one waiting for a price in Bókun.
+      canRetry: t.status === "FAILED" || (t.payload as { stage?: string } | null)?.stage === PRICE_STAGE,
       booking: t.booking,
     })),
     lastSeatSync: lastSync ? { at: lastSync.createdAt, status: lastSync.status, details: lastSync.details } : null,
