@@ -293,7 +293,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Contextual Partner & Related-Company Offers */}
+      {/* Contextual affiliate partner offers */}
       <section
         aria-labelledby="home-book-experiences"
         className="mx-auto mt-14 max-w-7xl px-4 sm:px-6 lg:px-8"
@@ -301,7 +301,7 @@ export default async function HomePage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-terracotta">
-              Partner &amp; Related-Company Links
+              Affiliate Partner Links
             </p>
             <h2 id="home-book-experiences" className="font-editorial mt-1 text-3xl text-ink sm:text-4xl">
               Tours, Shuttles &amp; Experiences

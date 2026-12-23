@@ -123,7 +123,7 @@ export interface DestinationHub {
   highlights: string[];
 }
 
-export type CommercialRelationship = "related-company" | "affiliate";
+export type CommercialRelationship = "affiliate";
 
 export interface OfferCardData {
   id: string;

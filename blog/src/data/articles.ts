@@ -36,7 +36,6 @@ export const SEED_ARTICLES: Article[] = [
         url: "https://roamtransit.com/",
       },
     ],
-    offerIds: ["vistachase-moraine-sunrise"],
     sections: [
       {
         id: "why-private-cars-are-restricted",
@@ -104,7 +103,6 @@ export const SEED_ARTICLES: Article[] = [
         url: "https://parks.canada.ca/pn-np/ab/jasper/activ/itineraires-itineraries/promenade-parkway",
       },
     ],
-    offerIds: ["banff-elite-private-charter"],
     sections: [
       {
         id: "how-the-corridor-flows",
@@ -320,7 +318,6 @@ export const SEED_ARTICLES: Article[] = [
         url: "https://venues.calgarystampede.com/venues/bmo-centre/",
       },
     ],
-    offerIds: ["banff-elite-private-charter"],
     sections: [
       {
         id: "verify-official-2027-dates-first",
@@ -506,7 +503,6 @@ export const SEED_ARTICLES: Article[] = [
         url: "https://511.alberta.ca/",
       },
     ],
-    offerIds: ["banff-elite-private-charter"],
     sections: [
       {
         id: "budget-a-full-day",
@@ -867,7 +863,6 @@ export const SEED_ARTICLES: Article[] = [
         url: "https://parks.canada.ca/pn-np/ab/banff/visit/lakelouise",
       },
     ],
-    offerIds: ["vistachase-moraine-sunrise"],
     sections: [
       {
         id: "dawn-alpenglow-vs-midday-turquoise",

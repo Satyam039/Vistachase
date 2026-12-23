@@ -2,9 +2,7 @@ import type { Metadata } from "next";
 import { Calendar, ExternalLink, Info } from "lucide-react";
 import { ArticleCard } from "@/components/ArticleCard";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
-import { OfferCard } from "@/components/OfferCard";
 import { getPublishedArticles } from "@/lib/content-store";
-import { OFFERS } from "@/data/offers";
 
 export const metadata: Metadata = {
   title: "Calgary 2027 Travel & Mountain Extension Planning",
@@ -23,8 +21,6 @@ export default async function Calgary2027Page() {
     "banff-packing-checklist-all-seasons",
   ]);
   const guides = (await getPublishedArticles()).filter((a) => relevantSlugs.has(a.slug));
-  const transferOffer = OFFERS.find((o) => o.id === "banff-elite-private-charter");
-
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
       <Breadcrumbs
@@ -81,14 +77,6 @@ export default async function Calgary2027Page() {
         </div>
       </section>
 
-      {transferOffer && (
-        <section aria-labelledby="calgary-2027-transfer" className="mt-12 space-y-4">
-          <h2 id="calgary-2027-transfer" className="font-editorial text-2xl text-ink">
-            Disclosed Private Transfer Option
-          </h2>
-          <OfferCard offer={transferOffer} />
-        </section>
-      )}
     </div>
   );
 }

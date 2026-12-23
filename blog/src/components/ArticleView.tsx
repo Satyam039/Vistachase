@@ -302,7 +302,7 @@ export async function ArticleView({
               <section aria-labelledby="article-related-offers" className="space-y-4 pt-2">
                 <div>
                   <h2 id="article-related-offers" className="font-editorial text-2xl text-ink">
-                    Disclosed Related-Company &amp; Partner Options
+                    Disclosed Affiliate Partner Options
                   </h2>
                   <p className="mt-1 text-xs text-ink-muted">
                     Editorial guidance above is written independently. Commercial links below are
