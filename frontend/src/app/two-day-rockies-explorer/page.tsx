@@ -106,10 +106,10 @@ export default async function TwoDayRockiesExplorerPage() {
         <p className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-page py-4 text-base text-slate-700">
           {ratedTour ? (
             <>
-              <a href="/#reviews" className="inline-flex items-center gap-1.5 text-obsidian-900 hover:underline">
+              <Link href="/#reviews" className="inline-flex items-center gap-1.5 text-obsidian-900 hover:underline">
                 <Star className="h-4 w-4 fill-summit-500 text-summit-500" aria-hidden="true" />
                 {ratedTour.rating.toFixed(1)} rating
-              </a>
+              </Link>
               <span aria-hidden="true">·</span>
               <span>{reviewsLabel(ratedTour)}</span>
               <span aria-hidden="true">·</span>
