@@ -230,9 +230,29 @@ export function findSlot(list: Availability[], date: string, time: string, start
   const day = list.filter((a) => slotDate(a) === date);
   const known = day.filter((a) => a.startTimeId != null && startTimeIds.includes(Number(a.startTimeId)));
   const oneStartADay = startTimeIds.length <= MAX_SEASONAL_START_IDS;
-  if (known.length > 0) return known.find((a) => slotTime(a) === time) ?? (known.length === 1 && oneStartADay ? known[0] : undefined);
-  return day.find((a) => slotTime(a) === time) ?? (day.length === 1 && slotTime(day[0]) === "00:00" ? day[0] : undefined);
+  if (known.length > 0) {
+    const sameTime = known.filter((a) => slotTime(a) === time);
+    if (sameTime.length > 0) return withRate(sameTime);
+    if (!oneStartADay) return undefined;
+    if (known.length === 1) return known[0];
+    // Both seasonal starts open that day at another clock time: the one Bókun can book (has a rate).
+    const rated = known.filter(hasRate);
+    return rated.length === 1 ? rated[0] : undefined;
+  }
+  const sameTime = day.filter((a) => slotTime(a) === time);
+  return sameTime.length > 0 ? withRate(sameTime) : day.length === 1 && slotTime(day[0]) === "00:00" ? day[0] : undefined;
 }
+
+/**
+ * A start Bókun can book: it offers at least one rate. Bókun refuses a start with no rate ("Found no
+ * rate that supports this start time"), e.g. the Columbia Icefield's winter start (4945517) left open
+ * on summer days at the same 08:00 as the summer start (2026-12-24). A start whose answer lists no
+ * rates at all (an older or test account) is taken as bookable.
+ */
+const hasRate = (a: Availability) => a.rates === undefined || a.rates.length > 0 || a.defaultRateId != null;
+
+/** Of several starts at the same time, the first Bókun can book (else the first). */
+const withRate = (starts: Availability[]) => starts.find(hasRate) ?? starts[0];
 
 /**
  * One Bókun passenger per guest, in Bókun's categories: adults in the adult category, children in

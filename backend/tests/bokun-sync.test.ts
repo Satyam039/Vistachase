@@ -867,6 +867,21 @@ describe("Bókun start time IDs (owner's doc, 2026-11-05)", () => {
     expect(findSlot(list, DAY, "10:15", ids)).toBeUndefined();
     expect(findSlot(list, DAY, "03:15", ids)).toBeUndefined();
   });
+  it("take the start Bókun can book when both seasonal starts are open at 08:00 (Icefield, 2026-12-24)", () => {
+    // Bókun opened the winter start (no rate) on summer days too: booking it fails with
+    // "Found no rate that supports this start time: 4945517".
+    const ids = [4945517, 4945518];
+    const list = [
+      { date: day, startTime: "08:00", startTimeId: 4945515, rates: [{ id: 1645282 }], defaultRateId: 1645282 },
+      { date: day, startTime: "08:00", startTimeId: 4945517, rates: [] },
+      { date: day, startTime: "08:00", startTimeId: 4945518, rates: [{ id: 2647047 }, { id: 2759595 }], defaultRateId: 2647047 },
+    ];
+    expect(findSlot(list, DAY, "08:00", ids)?.startTimeId).toBe(4945518);
+    expect(findSlot(list, DAY, "07:30", ids)?.startTimeId).toBe(4945518);
+    // Winter: only the winter start, once it has a rate.
+    const winter = [{ date: day, startTime: "08:00", startTimeId: 4945517, rates: [{ id: 3000000 }], defaultRateId: 3000000 }];
+    expect(findSlot(winter, DAY, "08:00", ids)?.startTimeId).toBe(4945517);
+  });
   it("fall back to the clock time when Bókun returns none of them (test account)", () => {
     expect(findSlot([{ date: day, startTime: "08:00", startTimeId: 1 }], DAY, "08:00", [4787116])?.startTimeId).toBe(1);
   });
