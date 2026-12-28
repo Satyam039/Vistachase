@@ -2,7 +2,8 @@
 
 // Booking search in the home hero (GetYourGuide / Viator / Expedia): experience type, date and
 // guests in one bar, submitted as a plain GET form to /search so it works before hydration.
-// Desktop: one compact white pill with labelled segments. Phones: a stacked card. The date
+// Desktop: one compact white pill with labelled segments. Phones: a compact card (Experience on
+// top, Date and Guests side by side, then Search; owner 2026-12-28). The date
 // field opens its calendar on click or focus (no need to hit the small calendar icon).
 // `category` (the home hero's picked tab) preselects the Experience field; the visitor can still change it.
 
@@ -26,9 +27,9 @@ export function HeroSearch({ className = "", category }: { className?: string; c
       method="get"
       role="search"
       aria-label="Find a tour"
-      className={`grid gap-1 rounded-none bg-white p-1.5 text-left shadow-[0_24px_60px_-30px_rgba(0,0,0,0.6)] sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_0.85fr_auto] lg:items-stretch lg:rounded-full ${className}`}
+      className={`grid gap-1 rounded-none bg-white p-1.5 text-left shadow-[0_24px_60px_-30px_rgba(0,0,0,0.6)] max-sm:grid-cols-2 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_0.85fr_auto] lg:items-stretch lg:rounded-full ${className}`}
     >
-      <div className={`${SEGMENT} lg:rounded-full`}>
+      <div className={`${SEGMENT} max-sm:col-span-2 lg:rounded-full`}>
         <Dropdown
           key={category ?? ""}
           variant="bare"
@@ -78,7 +79,7 @@ export function HeroSearch({ className = "", category }: { className?: string; c
       </div>
       <button
         type="submit"
-        className="golden-summit-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-none px-6 text-sm sm:col-span-2 lg:col-span-1 lg:rounded-full"
+        className="golden-summit-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-none px-6 text-sm max-sm:col-span-2 sm:col-span-2 lg:col-span-1 lg:rounded-full"
       >
         <Search className="h-4 w-4" aria-hidden="true" />
         Search

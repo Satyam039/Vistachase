@@ -12,6 +12,11 @@
 // good as soon as the visitor picks one, pauses while the pointer or keyboard focus is in the
 // switcher, and never runs with reduced motion (nor does the push-in). The switcher is a tablist;
 // the offer under the search is the tabpanel, announced only when the visitor makes a change.
+//
+// Phones (below 640px, owner 2026-12-28: "too crowded"): no eyebrow or intro paragraph, a compact
+// search card (HeroSearch); short tab labels so all four fit one row; the offer without its inclusions line; only the
+// reviews line of the trust row; and the concierge button steps aside while the hero is on screen
+// (html[data-hero-in-view], globals.css). From 640px up the hero is unchanged.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
@@ -58,6 +63,14 @@ const TAB_LABEL: Record<string, string> = {
   shuttles: "Lake shuttles",
   multiday: "Multi-Day Journeys",
   tickets: "Activity tickets",
+};
+
+/** Phone switcher labels, so all four tabs fit one row on a 375px screen. */
+const TAB_SHORT: Record<string, string> = {
+  shared: "Shared",
+  private: "Private",
+  shuttles: "Shuttles",
+  multiday: "Multi-Day",
 };
 
 /** Trust indicators at the foot of the hero, as supplied by Vista Chase (owner's copy, 2026-10-19). */
@@ -107,6 +120,23 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
     return () => query.removeEventListener("change", onChange);
   }, []);
 
+  // Phones: the floating concierge button stays hidden while the hero is on screen (globals.css), so
+  // it never sits over the tabs or the offer; it comes back once the visitor scrolls on.
+  const heroRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = heroRef.current;
+    const root = document.documentElement;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => {
+      root.toggleAttribute("data-hero-in-view", entry.intersectionRatio > 0.35);
+    }, { threshold: [0, 0.35, 1] });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      root.removeAttribute("data-hero-in-view");
+    };
+  }, []);
+
   const rotating = !stopped && !hovering && !reducedMotion;
 
   useEffect(() => {
@@ -145,6 +175,7 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
 
   return (
     <section
+      ref={heroRef}
       data-nav-hero
       aria-label="Vista Chase: tours in the Canadian Rockies"
       className="relative isolate flex min-h-[100vh] min-h-[100dvh] flex-col overflow-hidden bg-obsidian-950 text-white"
@@ -183,7 +214,7 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
 
       <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-page pb-4 pt-[calc(var(--vc-nav-open-h,100px)+1rem)] text-center" data-scroll-fade>
         {/* 1 · Message */}
-        <p className="inline-flex items-center gap-3 text-xs uppercase tracking-[0.2em] text-summit-300 sm:tracking-[0.32em] motion-safe:animate-[fadeUp_700ms_ease-out]">
+        <p className="hidden items-center gap-3 text-xs sm:inline-flex uppercase tracking-[0.2em] text-summit-300 sm:tracking-[0.32em] motion-safe:animate-[fadeUp_700ms_ease-out]">
           <span className="hidden h-px w-8 bg-summit-300/70 sm:block" aria-hidden="true" />
           Explore more. We&rsquo;ll handle the details.
           <span className="hidden h-px w-8 bg-summit-300/70 sm:block" aria-hidden="true" />
@@ -195,13 +226,13 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
             Extraordinary Places. Exceptional Guides.
           </span>
         </h1>
-        <p className="mt-5 max-w-2xl text-pretty text-sm font-light leading-relaxed text-white/80 sm:text-base [text-shadow:0_1px_12px_rgba(0,0,0,0.5)] motion-safe:animate-[fadeUp_1100ms_ease-out]">
+        <p className="mt-5 hidden max-w-2xl text-pretty text-sm font-light leading-relaxed text-white/80 sm:block sm:text-base [text-shadow:0_1px_12px_rgba(0,0,0,0.5)] motion-safe:animate-[fadeUp_1100ms_ease-out]">
           Discover Banff, Lake Louise, Moraine Lake and beyond with passionate local guides. Join a small-group tour, enjoy a
           private journey, or explore the lakes with our convenient shuttles.
         </p>
 
         {/* 2 · Booking panel: experience tabs on its top edge, the search below them */}
-        <div className="mt-9 w-full max-w-4xl rounded-none border border-white/15 bg-obsidian-950/35 p-2 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:mt-8 motion-safe:animate-[fadeUp_1300ms_ease-out]">
+        <div className="mt-8 w-full max-w-4xl rounded-none border border-white/15 bg-obsidian-950/35 p-2 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl motion-safe:animate-[fadeUp_1300ms_ease-out]">
           <div
             onMouseEnter={() => setHovering(true)}
             onMouseLeave={() => setHovering(false)}
@@ -213,7 +244,7 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
             <div
               role="tablist"
               aria-label="Tour categories"
-              className="vc-rail flex gap-6 overflow-x-auto px-4 pt-1.5 sm:gap-9 sm:overflow-visible sm:px-6 [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"
+              className="vc-rail flex justify-between gap-2 overflow-x-auto px-2 pt-1.5 sm:justify-start sm:gap-9 sm:overflow-visible sm:px-6 sm:[&>*:first-child]:ml-auto sm:[&>*:last-child]:mr-auto"
             >
               {items.map((s, i) => {
                 const on = i === index;
@@ -230,11 +261,12 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
                     tabIndex={on ? 0 : -1}
                     onClick={() => go(i)}
                     onKeyDown={(e) => onTabKey(e, i)}
-                    className={`relative shrink-0 whitespace-nowrap pb-3 pt-2 text-xs uppercase tracking-[0.16em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-summit-500 sm:text-sm ${
+                    className={`relative shrink-0 whitespace-nowrap pb-3 pt-2 text-xs uppercase tracking-[0.12em] transition-colors max-[379px]:text-[0.6875rem] max-[379px]:tracking-[0.06em] sm:tracking-[0.16em] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-summit-500 sm:text-sm ${
                       on ? "text-white" : "text-white/60 hover:text-white"
                     }`}
                   >
-                    {TAB_LABEL[s.id] ?? s.title}
+                    <span className="sm:hidden">{TAB_SHORT[s.id] ?? TAB_LABEL[s.id] ?? s.title}</span>
+                    <span className="hidden sm:inline">{TAB_LABEL[s.id] ?? s.title}</span>
                     {on && (
                       <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-white/20" aria-hidden="true">
                         <span
@@ -276,7 +308,7 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
                   )}
                 </p>
                 {slide.offer.inclusions.length > 0 && (
-                  <p className="max-w-3xl text-balance text-white/70">
+                  <p className="hidden max-w-3xl text-balance text-white/70 sm:block">
                     {/* Each item keeps its separator, so a wrapped line never starts with a dot. */}
                     {slide.offer.inclusions.map((item, n, all) => (
                       <Fragment key={item}>
@@ -303,12 +335,12 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
         {/* 3 · Trust indicators, compact, under the offer */}
         <ul
           aria-label="Reviews and recognition"
-          className="mt-7 flex w-full max-w-5xl flex-col items-center gap-2 border-t border-summit-300/20 pt-5 text-xs text-white/85 sm:mt-8 sm:text-sm lg:flex-row lg:justify-center lg:gap-0 lg:text-xs [text-shadow:0_1px_10px_rgba(0,0,0,0.6)]"
+          className="mt-5 flex w-full max-w-5xl flex-col items-center gap-2 border-t border-summit-300/20 pt-4 sm:pt-5 text-xs text-white/85 sm:mt-8 sm:text-sm lg:flex-row lg:justify-center lg:gap-0 lg:text-xs [text-shadow:0_1px_10px_rgba(0,0,0,0.6)]"
         >
           {TRUST.map(({ icon: Icon, text, stars }, i) => (
             <li
               key={text}
-              className={`flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center lg:flex-nowrap lg:whitespace-nowrap lg:px-5 ${i > 0 ? "lg:border-l lg:border-summit-300/30" : ""}`}
+              className={`flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center lg:flex-nowrap lg:whitespace-nowrap lg:px-5 ${i > 0 ? "max-sm:hidden lg:border-l lg:border-summit-300/30" : ""}`}
             >
               {stars ? (
                 <span className="inline-flex gap-0.5" role="img" aria-label="Five stars">
