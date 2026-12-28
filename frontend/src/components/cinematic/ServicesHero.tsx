@@ -13,8 +13,8 @@
 // switcher, and never runs with reduced motion (nor does the push-in). The switcher is a tablist;
 // the offer under the search is the tabpanel, announced only when the visitor makes a change.
 //
-// Phones (below 640px, owner 2026-12-28: "too crowded"): no eyebrow, intro paragraph or search
-// form; short tab labels so all four fit one row; the offer without its inclusions line; only the
+// Phones (below 640px, owner 2026-12-28: "too crowded"): no eyebrow or intro paragraph, a compact
+// search card (HeroSearch); short tab labels so all four fit one row; the offer without its inclusions line; only the
 // reviews line of the trust row; and the concierge button steps aside while the hero is on screen
 // (html[data-hero-in-view], globals.css). From 640px up the hero is unchanged.
 
@@ -280,8 +280,7 @@ export function ServicesHero({ slides }: { slides: HeroSlide[] }) {
               })}
             </div>
           </div>
-          {/* Phones: no search form (owner 2026-12-28); the tabs, offer and Explore link carry the hero. */}
-          <HeroSearch className="mt-2 w-full max-sm:hidden" category={pickedCategory} />
+          <HeroSearch className="mt-2 w-full" category={pickedCategory} />
         </div>
 
         {/* The selected experience (tabpanel): its "from" offer and link, right under the panel. */}
