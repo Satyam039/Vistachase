@@ -581,3 +581,12 @@ b {
     pointer-events: none;
   }
 }
+
+/* Phones: while the home hero is on screen (ServicesHero sets the attribute) the floating concierge
+   button steps aside so it doesn't sit over the hero's tabs and offer (owner, 28 Dec 2026). */
+@media (max-width: 639.98px) {
+  html[data-hero-in-view] .vc-concierge-fab {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
