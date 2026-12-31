@@ -8,6 +8,7 @@ import { createApp } from "@/app";
 import { signToken } from "@/lib/auth/auth";
 import { alertStaffPhones, phoneAlertChannels } from "@/modules/support/staff-alerts";
 import { supportOnline } from "@/modules/support/live-chat";
+import { issueFormToken } from "@/modules/enquiries/spam";
 
 const app = createApp();
 let staffCookie = "";
@@ -31,7 +32,9 @@ const start = (body: object = {}) =>
     .set("X-Forwarded-For", `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`)
     .send({
       name: "Alex Rivera",
-      email: "alex@example.com",
+      // A new address each time: one email may start only 3 chats a day (live-chat-spam.ts).
+      email: `alex-${Math.random().toString(36).slice(2, 10)}@example.com`,
+      formToken: issueFormToken(Date.now() - 10_000),
       transcript: [
         { role: "user", content: "Can I bring my dog? Card 4242 4242 4242 4242" },
         { role: "assistant", content: "Let me connect you with our team." },

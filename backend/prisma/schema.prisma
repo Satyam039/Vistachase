@@ -1474,6 +1474,8 @@ model LiveChat {
   agentId        String?
   agentName      String?
   enquiryId      String?
+  ip             String? // the guest's IP when the chat started (for Block)
+  closedReason   String? // SPAM (closed by the spam check) | BLOCKED (staff pressed Block)
   lastGuestAt    DateTime          @default(now())
   lastAgentAt    DateTime?
   closedAt       DateTime?
@@ -1530,7 +1532,11 @@ model BlockedSender {
   value       String // the IP, or the lower-case email
   reason      String?
   createdById String?
-  createdAt   DateTime @default(now())
+  // Automatic blocks (live chat spam checks) carry auto=true and lapse at expiresAt, so a shared
+  // IP or a mistaken guess never stays blocked for ever. Manual blocks have no expiry.
+  auto        Boolean   @default(false)
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
 
   @@unique([kind, value])
 }

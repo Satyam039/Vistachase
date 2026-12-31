@@ -9,7 +9,8 @@ import { executeAiTool } from "@/lib/ai/ai.tools";
 import { getAuthenticatedStaff } from "@/lib/auth/admin-guard";
 import { CARD_NUMBER, isClaudeConfigured, runConciergeAgent } from "@/lib/ai/concierge.agent";
 import { detectClientLocation, extractClientIp } from "@/lib/geo/location";
-import { recordChatStart, recordSubmission } from "@/modules/security/visitor-log";
+import { clientIp, recordChatStart, recordSubmission } from "@/modules/security/visitor-log";
+import { blockIfRepeated, checkLiveChatStart } from "@/modules/support/live-chat-spam";
 import type { Request, Response, NextFunction } from "express";
 
 const router = Router();
@@ -164,20 +165,38 @@ router.post("/handoff", rateLimitMiddleware("concierge_handoff", { maxRequests: 
 });
 
 // Live chat with the support team (modules/support/live-chat.ts). POST starts a chat and returns
-// the guest's token once; the other calls need it (?t= or body.token).
+// the guest's token once; the other calls need it (?t= or body.token). Spam checks run before the
+// chat starts (modules/support/live-chat-spam.ts): a refused start creates no chat and alerts nobody.
+const liveChatSchema = handoffSchema.extend({
+  formToken: z.string().max(64).optional(),
+  turnstileToken: z.string().max(4096).optional(),
+});
+
 router.post("/live-chat", rateLimitMiddleware("concierge_live_chat", { maxRequests: 5, windowSeconds: 600 }), async (req, res) => {
-  const parsed = handoffSchema.safeParse(req.body ?? {});
+  const parsed = liveChatSchema.safeParse(req.body ?? {});
   if (!parsed.success) {
     return res.status(400).json({ success: false, error: "Please add your name and a valid email.", fields: parsed.error.flatten().fieldErrors });
   }
-  if (parsed.data.website) {
-    void recordSubmission(req, { form: "LIVE_CHAT", outcome: "SPAM", reason: "honeypot filled", email: parsed.data.email, name: parsed.data.name });
-    return res.status(400).json({ success: false, error: "We couldn't start the chat." }); // bot
+  const ip = clientIp(req);
+  try {
+    const verdict = await checkLiveChatStart(parsed.data, ip);
+    if (!verdict.ok) {
+      const recorded = recordSubmission(req, { form: "LIVE_CHAT", outcome: verdict.outcome, reason: verdict.reason, email: parsed.data.email, name: parsed.data.name });
+      // A spam catch is counted (its row written first), then may block the sender.
+      if (verdict.outcome === "SPAM") {
+        await recorded;
+        await blockIfRepeated({ ip, email: parsed.data.email, reason: verdict.reason, blockNow: verdict.blockNow });
+      }
+      return res.status(400).json({ success: false, error: verdict.error, ...(verdict.fields ? { fields: verdict.fields } : {}), ...(verdict.retry ? { retry: true } : {}) });
+    }
+  } catch (error) {
+    // A spam check that breaks (database hiccup) must not lose a real guest: let the chat start.
+    console.error("Live chat spam check error:", error);
   }
   void recordSubmission(req, { form: "LIVE_CHAT", outcome: "ACCEPTED", email: parsed.data.email, name: parsed.data.name });
-  const { website: _honeypot, phone, note, ...rest } = parsed.data;
+  const { website: _honeypot, formToken: _token, turnstileToken: _turnstile, phone, note, ...rest } = parsed.data;
   try {
-    const chat = await startLiveChat({ ...rest, phone: phone || undefined, note: note || undefined });
+    const chat = await startLiveChat({ ...rest, phone: phone || undefined, note: note || undefined }, ip);
     return res.status(201).json({ success: true, ...chat });
   } catch (error) {
     console.error("Live chat start error:", error);
@@ -206,7 +225,10 @@ router.post("/live-chat/:id/messages", rateLimitMiddleware("concierge_live_chat_
   const parsed = chatMessageSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ success: false, error: "Type a message first." });
   try {
-    return res.status(201).json({ success: true, chat: await guestSendLiveChat(String(req.params.id), parsed.data.token, parsed.data.body) });
+    const chat = await guestSendLiveChat(String(req.params.id), parsed.data.token, parsed.data.body, clientIp(req), (spam) => {
+      void recordSubmission(req, { form: "LIVE_CHAT", outcome: "SPAM", reason: `chat closed: ${spam.reason}`, email: spam.email });
+    });
+    return res.status(201).json({ success: true, chat });
   } catch (error) {
     return liveChatError(res, error);
   }
