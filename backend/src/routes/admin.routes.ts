@@ -26,7 +26,7 @@ import { listFlags, markRefunded, OFFLINE_METHODS, quickBook, recordPayment, res
 import { approveBooking, approveCancellation, declineCancellation, listRequests } from "@/modules/admin/booking-requests";
 import { createDepartures, departureProducts, listDepartures, setDepartureStatus, updateDeparture } from "@/modules/admin/departure-admin";
 import { createStop, listStops, updateStop } from "@/modules/admin/pickup-admin";
-import { LiveChatError, staffCloseLiveChat, staffGetLiveChat, staffListLiveChats, staffLiveChatPending, staffSendLiveChat } from "@/modules/support/live-chat";
+import { LiveChatError, staffBlockLiveChat, staffCloseLiveChat, staffGetLiveChat, staffListLiveChats, staffLiveChatPending, staffSendLiveChat } from "@/modules/support/live-chat";
 import { createPromo, deletePromo, listPromos, updatePromo } from "@/modules/admin/promo-admin";
 import { createLink, listLinks, resendLinkEmail, revokeLink } from "@/modules/custom-links/custom-link.repository";
 import { createLinkSchema, CUSTOM_LINK_STATUSES } from "@/modules/custom-links/custom-link.schema";
@@ -50,7 +50,7 @@ import { rateLimitMiddleware } from "@/lib/security/rate-limit-middleware";
 import { verifyBookingLink, voucherLink } from "@/lib/security/signed-links";
 import { emailSchema, parseOr400, referenceSchema, z } from "@/lib/security/validate";
 import net from "node:net";
-import { clientIp, forgetBlocklist, isPrivateAddress } from "@/modules/security/visitor-log";
+import { activeBlockWhere, clientIp, forgetBlocklist, isPrivateAddress } from "@/modules/security/visitor-log";
 
 const router = Router();
 type StaffRequest = Request & { staff: TokenPayload };
@@ -253,6 +253,20 @@ router.post("/live-chats/:id/close", async (req, res, next) => {
     const chat = await staffCloseLiveChat(String(req.params.id), staff);
     await audit(req, "CLOSE_LIVE_CHAT", "LiveChat", chat.id, {});
     res.json({ success: true, chat });
+  } catch (e) {
+    liveChatFail(res, next, e);
+  }
+});
+
+// Block on a chat: blocks the guest's email and IP and ends the chat (unblock in Admin → Security).
+router.post("/live-chats/:id/block", rateLimitMiddleware("admin_block", { maxRequests: 60, windowSeconds: 600 }), async (req, res, next) => {
+  const body = parseOr400(z.object({ reason: z.string().trim().max(200).optional() }), req.body ?? {}, res);
+  if (!body) return;
+  try {
+    const { staff } = req as unknown as StaffRequest;
+    const result = await staffBlockLiveChat(String(req.params.id), staff, { staffIp: clientIp(req), reason: body.reason });
+    for (const b of result.blocked) await audit(req, "SENDER_BLOCKED", "BlockedSender", b.id, { kind: b.kind, value: b.value, from: "live chat", chatId: result.chat.id });
+    res.json({ success: true, ...result });
   } catch (e) {
     liveChatFail(res, next, e);
   }
@@ -1425,7 +1439,7 @@ router.get("/security/events", requireStaff(["ADMIN"]), async (req, res, next) =
     });
     const since = new Date(Date.now() - 7 * 24 * 60 * 60_000);
     const [blocked, topIps, counts] = await Promise.all([
-      prisma.blockedSender.findMany({ select: { kind: true, value: true, id: true } }),
+      prisma.blockedSender.findMany({ where: activeBlockWhere(), select: { kind: true, value: true, id: true } }),
       q.before
         ? Promise.resolve([])
         : prisma.securityEvent.groupBy({
@@ -1506,7 +1520,8 @@ router.post("/security/blocked", requireStaff(["ADMIN"]), rateLimitMiddleware("a
     const row = await prisma.blockedSender.upsert({
       where: { kind_value: { kind: body.kind, value } },
       create: { kind: body.kind, value, reason: body.reason || null, createdById: staffId(req) },
-      update: { reason: body.reason || undefined },
+      // A manual block is permanent, also over an automatic one that would lapse.
+      update: { reason: body.reason || undefined, auto: false, expiresAt: null, createdById: staffId(req) },
     });
     forgetBlocklist();
     await audit(req, "SENDER_BLOCKED", "BlockedSender", row.id, { kind: body.kind, value, reason: body.reason ?? null });

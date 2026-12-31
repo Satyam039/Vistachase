@@ -9,8 +9,11 @@
 //     LiveChatWindow): staff are alerted on their phones and in Admin → Live chat, and answer here
 //     in real time. The chat is also saved as an enquiry, so the team replies by email if they
 //     miss it. The chat id and token stay in sessionStorage, so a reload resumes it.
+// Spam checks (backend modules/support/live-chat-spam.ts): the same signed form token, honeypot and
+// optional Turnstile as the contact form, so bots never reach the team.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { TURNSTILE_SITE_KEY, useFormToken, useTurnstile } from "@/lib/spamGuard";
 import { Headset, X } from "lucide-react";
 import { LiveChatWindow, clearStoredChat, readStoredChat, storeChat, type StoredChat } from "./LiveChatWindow";
 
@@ -53,6 +56,10 @@ export function LiveAgentHandoff({ transcript, language, onClose }: { transcript
   const [state, setState] = useState<"idle" | "sending" | "error">("idle");
   const [error, setError] = useState("");
   const [chat, setChat] = useState<StoredChat | null>(null);
+  const [emailError, setEmailError] = useState("");
+  const formToken = useFormToken();
+  const turnstileBox = useRef<HTMLDivElement>(null);
+  const turnstile = useTurnstile(turnstileBox);
 
   // Resume a live chat started earlier in this tab.
   useEffect(() => {
@@ -66,8 +73,14 @@ export function LiveAgentHandoff({ transcript, language, onClose }: { transcript
       onClose();
       return;
     }
+    if (TURNSTILE_SITE_KEY && !turnstile.token) {
+      setError("Please complete the security check first.");
+      setState("error");
+      return;
+    }
     setState("sending");
     setError("");
+    setEmailError("");
     try {
       const res = await fetch("/api/concierge/live-chat", {
         method: "POST",
@@ -81,10 +94,17 @@ export function LiveAgentHandoff({ transcript, language, onClose }: { transcript
           page: window.location.pathname,
           transcript,
           website: (new FormData(e.currentTarget).get("website") as string) || undefined,
+          formToken: formToken.token || undefined,
+          turnstileToken: turnstile.token || undefined,
         }),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; id?: string; token?: string };
-      if (!res.ok || !json.id || !json.token) throw new Error(json.error || "We couldn't start the chat just now.");
+      const json = (await res.json().catch(() => ({}))) as { error?: string; id?: string; token?: string; retry?: boolean; fields?: { email?: string[] } };
+      if (!res.ok || !json.id || !json.token) {
+        if (json.retry) formToken.reload();
+        turnstile.reset();
+        if (json.fields?.email?.[0]) setEmailError(json.fields.email[0]);
+        throw new Error(json.error || "We couldn't start the chat just now.");
+      }
       const started = { id: json.id, token: json.token, email: email.trim() };
       storeChat(started);
       setChat(started);
@@ -130,7 +150,25 @@ export function LiveAgentHandoff({ transcript, language, onClose }: { transcript
               </label>
               <label className="block">
                 <span className="mb-1 block text-sm text-slate-700">Email</span>
-                <input required type="email" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className={FIELD} />
+                <input
+                  required
+                  type="email"
+                  maxLength={200}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setEmailError("");
+                  }}
+                  autoComplete="email"
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={emailError ? "live-agent-email-error" : undefined}
+                  className={FIELD}
+                />
+                {emailError && (
+                  <span id="live-agent-email-error" className="mt-1 block text-sm text-red-800">
+                    {emailError}
+                  </span>
+                )}
               </label>
               {!CRISP_ID && (
                 <>
@@ -151,6 +189,7 @@ export function LiveAgentHandoff({ transcript, language, onClose }: { transcript
                   <input name="website" tabIndex={-1} autoComplete="off" />
                 </label>
               </div>
+              {!CRISP_ID && TURNSTILE_SITE_KEY && <div ref={turnstileBox} />}
               <p className="text-xs text-slate-600">
                 {transcript.length ? `${transcript.length} message${transcript.length === 1 ? "" : "s"} from this chat will be shared.` : "Your note goes to the team with your details."}
               </p>

@@ -51,7 +51,12 @@ interface Blocked {
   reason: string | null;
   createdAt: string;
   createdBy: string | null;
+  /** Automatic block (live chat spam check) that lapses at expiresAt. */
+  auto?: boolean;
+  expiresAt?: string | null;
 }
+
+const lapsed = (b: Blocked) => !!b.expiresAt && new Date(b.expiresAt).getTime() <= Date.now();
 
 const FORM_LABEL: Record<string, string> = {
   ENQUIRY: "Enquiry",
@@ -169,7 +174,7 @@ export function SecurityPanel({ onDenied }: { onDenied: () => void }) {
         <Stat label="Went through (7 days)" value={stats.ACCEPTED ?? 0} tone="good" />
         <Stat label="Spam dropped (7 days)" value={stats.SPAM ?? 0} tone={(stats.SPAM ?? 0) > 0 ? "bad" : undefined} />
         <Stat label="Refused (7 days)" value={stats.REFUSED ?? 0} />
-        <Stat label="Blocked senders" value={blocked?.length ?? 0} hint={data?.yourIp ? `Your IP: ${data.yourIp}` : undefined} />
+        <Stat label="Blocked senders" value={blocked?.filter((b) => !lapsed(b)).length ?? 0} hint={data?.yourIp ? `Your IP: ${data.yourIp}` : undefined} />
       </div>
 
       {error && (
@@ -314,7 +319,7 @@ export function SecurityPanel({ onDenied }: { onDenied: () => void }) {
       <Panel
         id="security-blocked"
         title="Blocked senders"
-        description="A blocked IP or email can't send enquiries, sign up, apply as a partner, chat or book. Staff sign-in and the admin area are never blocked."
+        description="A blocked IP or email can't send enquiries, sign up, apply as a partner, chat or book. Staff sign-in and the admin area are never blocked. The live chat spam check adds automatic blocks, which lapse on their own (IP after 7 days, email after 30); Unblock any of them here."
       >
         <form onSubmit={addManual} className="grid gap-3 border-b border-obsidian-900/[0.06] px-6 py-4 sm:grid-cols-[12rem_1fr_1fr_auto] sm:items-end">
           <Dropdown
@@ -367,11 +372,18 @@ export function SecurityPanel({ onDenied }: { onDenied: () => void }) {
                 <td className="px-6 py-3 text-sm">{b.reason || "–"}</td>
                 <td className="px-6 py-3 text-sm">
                   {when(b.createdAt)}
-                  {b.createdBy && <span className="block text-slate-600">{b.createdBy}</span>}
+                  {b.createdBy ? (
+                    <span className="block text-slate-600">{b.createdBy}</span>
+                  ) : b.auto ? (
+                    <span className="block text-slate-600">
+                      Automatic
+                      {b.expiresAt && (lapsed(b) ? " · lapsed" : ` · until ${when(b.expiresAt)}`)}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-6 py-3 text-right">
                   <button type="button" className={quietBtn} disabled={busy === b.id} onClick={() => unblock(b.id, b.value)}>
-                    Unblock
+                    {lapsed(b) ? "Remove" : "Unblock"}
                   </button>
                 </td>
               </tr>

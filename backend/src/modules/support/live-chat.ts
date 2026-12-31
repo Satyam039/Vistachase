@@ -21,6 +21,9 @@ import { conciergeLanguage } from "@/lib/ai/languages";
 import { siteUrl } from "@/lib/security/signed-links";
 import { supportInbox, type HandoffInput } from "@/modules/support/handoff";
 import { alertStaffPhones, phoneAlertChannels } from "@/modules/support/staff-alerts";
+import { chatTextProblem, isFlooding } from "@/modules/support/live-chat-spam";
+import { activeBlockWhere, autoBlock, forgetBlocklist, isPrivateAddress } from "@/modules/security/visitor-log";
+import net from "node:net";
 
 export type LiveChatStatus = "WAITING" | "ACTIVE" | "CLOSED";
 export type LiveChatSender = "GUEST" | "AGENT" | "AI" | "SYSTEM";
@@ -70,7 +73,7 @@ const messagesOf = (chatId: string) =>
     select: { id: true, sender: true, authorName: true, body: true, createdAt: true },
   });
 
-export async function startLiveChat(input: HandoffInput) {
+export async function startLiveChat(input: HandoffInput, ip?: string) {
   const token = crypto.randomBytes(24).toString("base64url");
   const online = supportOnline();
   const lang = conciergeLanguage(input.language);
@@ -97,6 +100,7 @@ export async function startLiveChat(input: HandoffInput) {
       phone: input.phone,
       language: lang?.code ?? null,
       page: input.page,
+      ip: ip && ip !== "unknown" ? ip.slice(0, 64) : null,
       messages: { create: history.map((m, i) => ({ ...m, createdAt: new Date(start + i) })) },
     },
   });
@@ -152,7 +156,13 @@ export async function guestLiveChat(id: string, token: string) {
   };
 }
 
-export async function guestSendLiveChat(id: string, token: string, body: string) {
+/** What happened when a guest message tripped the spam check (route records it in Admin → Security). */
+export interface SpamClosure {
+  reason: string;
+  email: string;
+}
+
+export async function guestSendLiveChat(id: string, token: string, body: string, ip?: string, onSpam?: (c: SpamClosure) => void) {
   const chat = await guestChat(id, token);
   if (chat.status === "CLOSED") throw new LiveChatError("This chat has ended. Start a new one from the concierge.", 409);
   const count = await prisma.liveChatMessage.count({ where: { chatId: id } });
@@ -161,6 +171,16 @@ export async function guestSendLiveChat(id: string, token: string, body: string)
     prisma.liveChatMessage.create({ data: { chatId: id, sender: "GUEST", body: clean(body) } }),
     prisma.liveChat.update({ where: { id }, data: { lastGuestAt: new Date() } }),
   ]);
+  // Spam check (live-chat-spam.ts): spam text or flooding closes the chat and blocks the sender.
+  const problem = chatTextProblem(body) ?? ((await isFlooding(chat)) ? "flooding the chat" : null);
+  if (problem) {
+    await prisma.$transaction([
+      prisma.liveChatMessage.create({ data: { chatId: id, sender: "SYSTEM", body: "This chat was closed automatically. If this was a mistake, please email support@vistachase.com." } }),
+      prisma.liveChat.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date(), closedReason: "SPAM" } }),
+    ]);
+    await autoBlock({ ip: ip ?? chat.ip, email: chat.email, reason: `live chat ${problem}` });
+    onSpam?.({ reason: problem, email: chat.email });
+  }
   return guestLiveChat(id, token);
 }
 
@@ -211,11 +231,71 @@ export async function staffLiveChatPending() {
   return { waiting: waiting.length, latest: waiting[0] ? { id: waiting[0].id, name: waiting[0].name, at: waiting[0].lastGuestAt } : null };
 }
 
+/** Whether this chat's email and IP are on the block list right now. */
+async function blockState(chat: { email: string; ip: string | null }) {
+  const rows = await prisma.blockedSender.findMany({
+    where: {
+      AND: [
+        activeBlockWhere(),
+        { OR: [{ kind: "EMAIL", value: chat.email.trim().toLowerCase() }, ...(chat.ip ? [{ kind: "IP", value: chat.ip }] : [])] },
+      ],
+    },
+    select: { kind: true, auto: true },
+  });
+  const of = (kind: string) => {
+    const r = rows.find((x) => x.kind === kind);
+    return r ? { auto: r.auto } : null;
+  };
+  return { email: of("EMAIL"), ip: of("IP") };
+}
+
 export async function staffGetLiveChat(id: string) {
   const chat = await prisma.liveChat.findUnique({ where: { id } });
   if (!chat) throw new LiveChatError("Chat not found.", 404);
   const { guestTokenHash: _hash, ...rest } = chat;
-  return { ...rest, needsAnswer: needsAnswer(chat), messages: await messagesOf(id) };
+  return { ...rest, needsAnswer: needsAnswer(chat), blocked: await blockState(chat), messages: await messagesOf(id) };
+}
+
+/**
+ * Staff pressed Block on a chat: blocks the guest's email and IP (never a private/server address,
+ * the agent's own IP, or a staff email) and ends the chat. Unblock is in Admin → Security.
+ */
+export async function staffBlockLiveChat(id: string, staff: { userId: string; name: string }, opts: { staffIp: string; reason?: string }) {
+  const chat = await prisma.liveChat.findUnique({ where: { id } });
+  if (!chat) throw new LiveChatError("Chat not found.", 404);
+  const reason = (opts.reason?.trim() || `Live chat spam (blocked by ${firstName(staff.name)})`).slice(0, 200);
+  const email = chat.email.trim().toLowerCase();
+  const blocked: { kind: "IP" | "EMAIL"; value: string; id: string }[] = [];
+  const skipped: string[] = [];
+
+  const staffUser = await prisma.user.findUnique({ where: { email }, select: { role: true } });
+  if (staffUser && staffUser.role !== "CUSTOMER" && staffUser.role !== "AFFILIATE") skipped.push("The email belongs to a staff account, so it wasn't blocked.");
+  else blocked.push({ kind: "EMAIL", value: email, id: "" });
+
+  const ip = chat.ip?.toLowerCase() ?? null;
+  if (!ip) skipped.push("This chat started before IPs were saved, so only the email was blocked.");
+  else if (!net.isIP(ip) || isPrivateAddress(ip)) skipped.push("The chat's IP is a private or server address, so it wasn't blocked.");
+  else if (ip === opts.staffIp) skipped.push("The chat's IP is the same as yours, so it wasn't blocked.");
+  else blocked.push({ kind: "IP", value: ip, id: "" });
+
+  for (const b of blocked) {
+    // A manual block is permanent: it replaces an automatic one that would lapse.
+    const row = await prisma.blockedSender.upsert({
+      where: { kind_value: { kind: b.kind, value: b.value } },
+      create: { kind: b.kind, value: b.value, reason, createdById: staff.userId },
+      update: { reason, auto: false, expiresAt: null, createdById: staff.userId },
+    });
+    b.id = row.id;
+  }
+  forgetBlocklist();
+
+  if (chat.status !== "CLOSED" || !chat.closedReason) {
+    await prisma.$transaction([
+      ...(chat.status !== "CLOSED" ? [prisma.liveChatMessage.create({ data: { chatId: id, sender: "SYSTEM", body: "This chat was closed." } })] : []),
+      prisma.liveChat.update({ where: { id }, data: { status: "CLOSED", closedAt: chat.closedAt ?? new Date(), closedReason: "BLOCKED" } }),
+    ]);
+  }
+  return { chat: await staffGetLiveChat(id), blocked, skipped };
 }
 
 export async function staffSendLiveChat(id: string, staff: { userId: string; name: string }, body: string) {

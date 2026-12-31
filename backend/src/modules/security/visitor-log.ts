@@ -129,6 +129,8 @@ async function pruneOldEvents() {
   if (Date.now() - lastPrune < 6 * 60 * 60_000) return;
   lastPrune = Date.now();
   await prisma.securityEvent.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - RETENTION_DAYS * DAY_MS) } } });
+  // Automatic blocks that lapsed more than a week ago (kept a while so the Security screen shows them).
+  await prisma.blockedSender.deleteMany({ where: { auto: true, expiresAt: { lt: new Date(Date.now() - 7 * DAY_MS) } } });
 }
 
 export interface SubmissionInput {
@@ -188,6 +190,9 @@ export type BlockKind = "IP" | "EMAIL";
 let blockCache: { at: number; ips: Set<string>; emails: Set<string> } | null = null;
 const BLOCK_TTL_MS = 30_000;
 
+/** Blocks still in force: manual ones, and automatic ones that haven't lapsed yet. */
+export const activeBlockWhere = (now = new Date()) => ({ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] });
+
 /** Call after any change to BlockedSender so this process sees it at once. */
 export function forgetBlocklist() {
   blockCache = null;
@@ -195,7 +200,7 @@ export function forgetBlocklist() {
 
 async function blocklist() {
   if (blockCache && Date.now() - blockCache.at < BLOCK_TTL_MS) return blockCache;
-  const rows = await prisma.blockedSender.findMany({ select: { kind: true, value: true } });
+  const rows = await prisma.blockedSender.findMany({ where: activeBlockWhere(), select: { kind: true, value: true } });
   blockCache = {
     at: Date.now(),
     ips: new Set(rows.filter((r) => r.kind === "IP").map((r) => r.value)),
@@ -241,4 +246,52 @@ function recordBlockedOnce(req: Request, why: string, email: unknown) {
   blockedSeen.set(key, now);
   if (blockedSeen.size > 10_000) blockedSeen.delete(blockedSeen.keys().next().value as string);
   void recordSubmission(req, { form: "BLOCKED_REQUEST", outcome: "BLOCKED", reason: `blocked ${why}`, email });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Automatic blocks (live chat spam checks, modules/support/live-chat-spam.ts)
+
+export interface AutoBlockInput {
+  ip?: string | null;
+  email?: string | null;
+  reason: string;
+  /** How long the block lasts. */
+  ipDays?: number;
+  emailDays?: number;
+}
+
+/**
+ * Blocks a sender automatically. Never blocks a private/server address (that would block every
+ * visitor behind the proxy) or a staff account's email, never shortens or replaces a manual
+ * block, and lapses on its own (7 days for an IP, 30 for an email by default). Shows up in
+ * Admin → Security, where an admin can unblock it with one click. Returns what it blocked.
+ */
+export async function autoBlock(input: AutoBlockInput): Promise<{ ip: boolean; email: boolean }> {
+  const done = { ip: false, email: false };
+  const reason = `Auto: ${input.reason}`.slice(0, 200);
+  const put = async (kind: BlockKind, value: string, days: number) => {
+    const expiresAt = new Date(Date.now() + days * DAY_MS);
+    const existing = await prisma.blockedSender.findUnique({ where: { kind_value: { kind, value } } });
+    if (existing && !existing.auto) return true; // a manual block already covers it
+    if (existing) await prisma.blockedSender.update({ where: { id: existing.id }, data: { expiresAt, reason } });
+    else await prisma.blockedSender.create({ data: { kind, value, reason, auto: true, expiresAt } });
+    return true;
+  };
+  try {
+    const ip = input.ip?.trim().toLowerCase();
+    if (ip && net.isIP(ip) && !isPrivateAddress(ip)) done.ip = await put("IP", ip, input.ipDays ?? 7);
+    const email = input.email?.trim().toLowerCase();
+    if (email && email.includes("@")) {
+      const staffUser = await prisma.user.findUnique({ where: { email }, select: { role: true } });
+      const isStaff = staffUser && staffUser.role !== "CUSTOMER" && staffUser.role !== "AFFILIATE";
+      if (!isStaff) done.email = await put("EMAIL", email, input.emailDays ?? 30);
+    }
+    if (done.ip || done.email) {
+      forgetBlocklist();
+      console.warn(`[security] auto-blocked${done.ip ? ` ip ${ip}` : ""}${done.email ? " email" : ""}: ${input.reason}`);
+    }
+  } catch (e) {
+    console.warn("[security] auto-block failed:", (e as Error).message);
+  }
+  return done;
 }

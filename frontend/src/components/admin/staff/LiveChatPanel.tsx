@@ -4,11 +4,14 @@
 // for an answer are listed first; opening one shows the concierge conversation that came before,
 // and a reply goes straight to the guest's chat window. Lists refresh every 5 seconds and the
 // open chat every 3. Reads /api/admin/live-chats (backend modules/support/live-chat.ts).
+// Block ends the chat and blocks the guest's email and IP (unblock in Admin → Security); chats the
+// spam check closed by itself are marked "Spam" (backend modules/support/live-chat-spam.ts).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Headset, Mail, Phone, Send } from "lucide-react";
-import { Chip, adminApi, errorOf, isDenied, quietBtn, when } from "@/components/admin/staff/shared";
+import Link from "next/link";
+import { ArrowLeft, Ban, Headset, Mail, Phone, Send } from "lucide-react";
+import { Chip, adminApi, dangerBtn, errorOf, isDenied, quietBtn, when } from "@/components/admin/staff/shared";
 
 type Status = "WAITING" | "ACTIVE" | "CLOSED";
 
@@ -20,6 +23,8 @@ interface ChatRow {
   agentName: string | null;
   needsAnswer: boolean;
   createdAt: string;
+  /** SPAM: closed by the spam check. BLOCKED: staff pressed Block. */
+  closedReason: "SPAM" | "BLOCKED" | null;
   lastMessage: { sender: string; body: string; createdAt: string } | null;
 }
 
@@ -35,8 +40,12 @@ interface ChatDetail extends Omit<ChatRow, "lastMessage"> {
   phone: string | null;
   page: string | null;
   language: string | null;
+  ip: string | null;
+  blocked: { email: { auto: boolean } | null; ip: { auto: boolean } | null };
   messages: Message[];
 }
+
+const REASON_CHIP = { SPAM: "Spam", BLOCKED: "Blocked" } as const;
 
 const STATUS_STYLE: Record<Status, string> = {
   WAITING: "bg-summit-100 text-obsidian-900",
@@ -108,7 +117,11 @@ export function LiveChatPanel({ onDenied }: { onDenied: () => void }) {
                         {c.needsAnswer && <span className="h-2.5 w-2.5 rounded-full bg-summit-500" aria-label="Needs an answer" />}
                         {c.name}
                       </span>
-                      <Chip className={STATUS_STYLE[c.status]}>{STATUS_LABEL[c.status]}</Chip>
+                      {c.closedReason ? (
+                        <Chip className="bg-red-50 text-red-800">{REASON_CHIP[c.closedReason]}</Chip>
+                      ) : (
+                        <Chip className={STATUS_STYLE[c.status]}>{STATUS_LABEL[c.status]}</Chip>
+                      )}
                     </span>
                     {c.lastMessage && (
                       <span className="mt-1 block truncate text-sm text-slate-600">
@@ -194,6 +207,24 @@ function ChatView({ id, onBack, onChanged, onDenied }: { id: string; onBack: () 
     onChanged();
   };
 
+  const [notice, setNotice] = useState("");
+  const block = async () => {
+    if (!chat) return;
+    const ok = window.confirm(
+      `Block ${chat.name}?\n\nTheir email (${chat.email})${chat.ip ? ` and IP address (${chat.ip})` : ""} won't be able to chat, send forms or book again, and this chat ends. You can unblock them any time in Admin → Security.`,
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError("");
+    const r = await adminApi<{ chat: ChatDetail; blocked: { kind: string; value: string }[]; skipped: string[] }>(`/live-chats/${encodeURIComponent(id)}/block`, "POST", {});
+    setBusy(false);
+    if (!r.ok) return setError(errorOf(r.data, "Couldn't block this guest."));
+    setChat(r.data.chat);
+    setNotice([`Blocked ${r.data.blocked.map((b) => (b.kind === "IP" ? `IP ${b.value}` : b.value)).join(" and ") || "nothing"}.`, ...r.data.skipped].join(" "));
+    onChanged();
+  };
+  const isBlocked = !!chat && (!!chat.blocked.email || !!chat.blocked.ip);
+
   return (
     <section aria-label="Conversation" className="flex min-h-[32rem] flex-col bg-white ring-1 ring-obsidian-900/[0.07] lg:h-[calc(100vh-16rem)]">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-obsidian-900/[0.06] px-5 py-4">
@@ -216,16 +247,31 @@ function ChatView({ id, onBack, onChanged, onDenied }: { id: string; onBack: () 
                 </a>
               )}
               {chat.page && <span>From {chat.page}</span>}
+              {chat.ip && <span>IP {chat.ip}</span>}
               {chat.language && chat.language !== "en" && <span>Language: {chat.language}</span>}
             </p>
           )}
         </div>
         {chat && (
           <div className="flex items-center gap-2">
-            <Chip className={STATUS_STYLE[chat.status]}>{STATUS_LABEL[chat.status]}</Chip>
+            {chat.closedReason ? (
+              <Chip className="bg-red-50 text-red-800">{REASON_CHIP[chat.closedReason]}</Chip>
+            ) : (
+              <Chip className={STATUS_STYLE[chat.status]}>{STATUS_LABEL[chat.status]}</Chip>
+            )}
             {chat.status !== "CLOSED" && (
               <button type="button" onClick={close} className={quietBtn}>
                 End chat
+              </button>
+            )}
+            {isBlocked ? (
+              chat.closedReason !== "BLOCKED" && (
+                <Chip className="bg-obsidian-900 text-white">{chat.blocked.email?.auto === false || chat.blocked.ip?.auto === false ? "Blocked" : "Auto-blocked"}</Chip>
+              )
+            ) : (
+              <button type="button" onClick={block} disabled={busy} className={`${dangerBtn} inline-flex items-center gap-1.5`}>
+                <Ban className="h-4 w-4" aria-hidden="true" />
+                Block
               </button>
             )}
           </div>
@@ -256,8 +302,22 @@ function ChatView({ id, onBack, onChanged, onDenied }: { id: string; onBack: () 
       </div>
 
       <div className="border-t border-obsidian-900/[0.06] px-5 py-4">
+        {notice && (
+          <p role="status" className="mb-2 text-sm text-obsidian-900">
+            {notice}{" "}
+            <Link href="/admin/security" className="text-ocean-700 hover:underline">
+              Admin → Security
+            </Link>
+          </p>
+        )}
         {chat?.status === "CLOSED" ? (
-          <p className="text-sm text-slate-600">This chat has ended. To follow up, email {chat.email}.</p>
+          <p className="text-sm text-slate-600">
+            {chat.closedReason === "SPAM"
+              ? "The spam check closed this chat and blocked the sender automatically. If it was a real guest, unblock them in Admin → Security and email them."
+              : chat.closedReason === "BLOCKED"
+                ? "This guest is blocked. Unblock them in Admin → Security if this was a mistake."
+                : `This chat has ended. To follow up, email ${chat.email}.`}
+          </p>
         ) : (
           <form onSubmit={send} className="flex items-end gap-2">
             <label htmlFor="agent-reply" className="sr-only">
